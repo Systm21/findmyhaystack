@@ -1,0 +1,5 @@
+# FindMyHaystack Studio (Python 3.10+). Windows, macOS and Linux.
+-r ../endpoint/requirements-google-setup.txt
+pywebview>=5.3
+pyserial>=3.5
+esptool>=5.0

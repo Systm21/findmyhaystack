@@ -3,14 +3,25 @@
 Battery-optimised firmware for Nordic nRF5x chips, based on the work of [acalatrava](https://github.com/acalatrava/openhaystack-firmware)
 and [Macless Haystack](https://github.com/dchristl/macless-haystack).
 
-The tag can advertise for **Apple Find My** (OpenHaystack keys), for **Google Find Hub** (one FMDN advertisement key, the EID)
-or for **both**:
+The tag can advertise for **Apple Find My** (OpenHaystack keys), for **Google Find Hub** (FMDN) or for **both**.
+The easiest way to set it up is [FindMyHaystack Studio](../../studio/README.md) (create keys, flash, add to the app – with a GUI).
 
 | Keys flashed | Behaviour |
 |---|---|
-| Apple only | Apple advertisement every 5 s, next key every 30 minutes (as in Macless Haystack) |
-| Google only | Find Hub advertisement every 5 s, no timer at all (lowest power) |
+| Apple only | Apple advertisement every 5 s; with several keys the next one every 30 minutes (or as set) |
+| Google only, fixed ID | Find Hub advertisement every 5 s, no timer at all (lowest power) |
+| Google only, rolling IDs | as above, plus a new ID every 1024 s computed on the tag |
 | Apple + Google | switches network every 10 s and advertises every 2 s |
+
+**Rolling keys** (firmware v0.2+):
+
+- *Apple*: flash 2–50 keys; the tag switches to the next one every 30 minutes (`--apple-interval` sets other values).
+  The app queries all of them.
+- *Google*: instead of a fixed ID the tag gets the 32 byte identity key (EIK) of a tag registered with rolling IDs
+  (Studio, or `google_setup.py --register NAME --rolling`) and computes the EID itself, exactly like a commercial
+  Find Hub tracker (AES-256 + SECP160R1, see `fmdn_eid.c`). It needs a clock: `patch_firmware.py` sets it to the time
+  of patching, the tag keeps counting and saves the counter to flash every 30 minutes, so it survives a battery change.
+  The endpoint announces the IDs up to 24 hours into the past; if the tag had no power for longer, flash it again.
 
 > [!WARNING]
 > Tested target: the cheap nRF51822 iBeacons (QFAA, 256 kB flash, 16 kB RAM) from the
@@ -33,8 +44,12 @@ Windows, macOS and Linux:
 # both networks, keys from the app
 python patch_firmware.py nrf nrf51_firmware.bin --apple-key "<Apple key, Base64>" --google <Google key, 40 hex characters>
 
-# Apple only, keyfile from generate_keys.py (up to 20 keys)
+# Apple only, keyfile from generate_keys.py (up to 50 keys, rotated every 30 minutes)
 python patch_firmware.py nrf nrf51_firmware.bin --apple output/ABC123_keyfile
+
+# rolling Google IDs (values from 'google_setup.py --register NAME --rolling'), Apple keys every 15 minutes
+python patch_firmware.py nrf nrf51_firmware.bin --apple output/ABC123_keyfile --apple-interval 15 \
+    --google-eik <identity key, 64 hex characters> --google-pair-date <pairing date>
 
 # Google only
 python patch_firmware.py nrf nrf51_firmware.bin --google <Google key, 40 hex characters>
@@ -50,8 +65,12 @@ With an ST-Link V2 and [OpenOCD](https://openocd.org/) (on Windows e.g. from the
 shown in `pinout_beacon_without_case.jpg` or `pinout_waterproof_beacon_with_case.jpg`, then run in this folder:
 
 ```bash
-openocd -f openocd.cfg -c "init; halt; nrf51 mass_erase; program nrf51_firmware_patched.bin; reset; exit"
+openocd -f openocd.cfg -c "init; halt; nrf5 mass_erase; program nrf51_firmware_patched.bin 0x0 verify; reset; exit"
 ```
+
+With an ST-Link clone that has old firmware, current OpenOCD versions may refuse the `swd` transport; then use
+`-f interface/stlink-hla.cfg -c "transport select hla_swd" -f target/nrf51.cfg` instead of `-f openocd.cfg`.
+(The Studio tries both automatically.)
 
 `mass_erase` also removes the read protection of factory-programmed beacons. The `.bin` already contains the SoftDevice (S130),
 so it is written to address 0.

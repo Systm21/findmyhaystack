@@ -28,9 +28,40 @@ logger = logging.getLogger(__name__)
 
 _GOOGLE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'google_findmy')
 
-# How long the EIDs of custom trackers are announced in advance (Google accepts 4 days)
+# How often the EIDs of custom trackers are announced in advance (Google accepts 4 days)
 _CUSTOM_TRACKER_REFRESH_SECONDS = 12 * 60 * 60
 _DEVICE_LIST_CACHE_SECONDS = 5 * 60
+
+# Custom trackers with rotating EIDs are registered with this model name. The tag computes its
+# EIDs itself from the identity key and its own clock, so its EIDs must be announced per window.
+ROLLING_MODEL_NAME = 'DIY tag (rolling EID)'
+# Announced EIDs reach back this far, so a tag whose clock lags behind (e.g. after a battery
+# change) is still recognized. Static tags use the 3 hours of GoogleFindMyTools.
+_STATIC_LOOKBACK_SECONDS = 3 * 60 * 60
+_ROLLING_LOOKBACK_SECONDS = 24 * 60 * 60
+# Report decryption of rolling tags tries the EID windows around the report time
+_ROLLING_WINDOWS_BEHIND = 100  # ~28 hours of clock lag
+_ROLLING_WINDOWS_AHEAD = 4
+
+
+def is_rolling_registration(registration):
+    """True if a custom tracker was registered with rotating EIDs (see ROLLING_MODEL_NAME)."""
+    return 'rolling' in (getattr(registration, 'model', '') or '').lower()
+
+
+def precomputed_eids(eik, pair_date, start, duration_seconds, rolling):
+    """(timestamp, 10 byte truncated EID) for every rotation window from start to start + duration."""
+    from FMDNCrypto.eid_generator import ROTATION_PERIOD, generate_eid
+    static_eid = None if rolling else generate_eid(eik, 0)
+    offset = start - pair_date
+    offset -= offset % ROTATION_PERIOD
+    end = start - pair_date + int(duration_seconds)
+    result = []
+    while offset <= end:
+        eid = generate_eid(eik, offset) if rolling else static_eid
+        result.append((pair_date + offset, eid[:10]))
+        offset += ROTATION_PERIOD
+    return result
 
 
 def prepare_environment(secrets_file, headless):
@@ -66,6 +97,8 @@ class GoogleFindMyService:
         self._device_cache = (0, [])
         self._last_custom_refresh = 0
         self._last_error = None
+        self._rolling_lag = {}  # canonic id -> last seen clock lag of a rolling tag (seconds)
+        self._rolling_file = os.path.join(os.path.dirname(os.path.abspath(history_file)), 'google_rolling.json')
         self._history = self._load_history()
 
     # ------------------------------------------------------------------ status
@@ -128,18 +161,71 @@ class GoogleFindMyService:
         return devices
 
     def _refresh_custom_trackers(self, device_list, devices, force=False):
-        """Custom trackers advertise a static EID, which Google must know in advance (max. 4 days)."""
+        """Google must know the EIDs of custom trackers in advance (max. 4 days)."""
         if not any(d['kind'] == 'custom' for d in devices):
             return
         if not force and time.time() - self._last_custom_refresh < _CUSTOM_TRACKER_REFRESH_SECONDS:
             return
-        from SpotApi.UploadPrecomputedPublicKeyIds.upload_precomputed_public_key_ids import refresh_custom_trackers
-        refresh_custom_trackers(device_list)
-        self._last_custom_refresh = time.time()
-        logger.info('Announced upcoming EIDs of custom Google trackers')
+        from NovaApi.ExecuteAction.LocateTracker.decrypt_locations import retrieve_identity_key, is_mcu_tracker
+        from ProtoDecoders.DeviceUpdate_pb2 import UploadPrecomputedPublicKeyIdsRequest, PublicKeyIdList
+        from SpotApi.CreateBleDevice.config import max_truncated_eid_seconds_server
+        from SpotApi.spot_request import spot_request
 
-    def register_custom_tracker(self, name):
-        """Registers a new microcontroller tracker in the Google account and returns its advertisement key (EID)."""
+        request = UploadPrecomputedPublicKeyIdsRequest()
+        now = int(time.time())
+        rolling_count = 0
+        for device in device_list.deviceMetadata:
+            registration = device.information.deviceRegistration
+            if not is_mcu_tracker(registration):
+                continue
+            canonic_id = device.identifierInformation.canonicIds.canonicId[0].id
+            rolling = self._is_rolling(registration, canonic_id)
+            rolling_count += rolling
+            lookback = _ROLLING_LOOKBACK_SECONDS if rolling else _STATIC_LOOKBACK_SECONDS
+            ids = UploadPrecomputedPublicKeyIdsRequest.DevicePublicKeyIds()
+            ids.pairDate = registration.pairDate
+            ids.canonicId.id = canonic_id
+            eik = retrieve_identity_key(registration)
+            for timestamp, truncated in precomputed_eids(eik, registration.pairDate, now - lookback,
+                                                         max_truncated_eid_seconds_server, rolling):
+                info = PublicKeyIdList.PublicKeyIdInfo()
+                info.timestamp.seconds = timestamp
+                info.publicKeyId.truncatedEid = truncated
+                ids.clientList.publicKeyIdInfo.append(info)
+            request.deviceEids.append(ids)
+
+        if len(request.deviceEids):
+            spot_request('UploadPrecomputedPublicKeyIds', request.SerializeToString())
+        self._last_custom_refresh = time.time()
+        logger.info(f'Announced upcoming EIDs of {len(request.deviceEids)} custom Google tracker(s) '
+                    f'({rolling_count} with rolling EIDs)')
+
+    # ------------------------------------------------------------------ rolling EIDs
+
+    def _load_rolling_ids(self):
+        try:
+            with open(self._rolling_file, 'r') as f:
+                return set(json.load(f))
+        except (OSError, ValueError):
+            return set()
+
+    def _remember_rolling(self, canonic_id):
+        ids = self._load_rolling_ids()
+        ids.add(canonic_id)
+        with open(self._rolling_file, 'w') as f:
+            json.dump(sorted(ids), f)
+
+    def _is_rolling(self, registration, canonic_id):
+        return is_rolling_registration(registration) or canonic_id in self._load_rolling_ids()
+
+    def register_custom_tracker(self, name, rolling=False):
+        """
+        Registers a new microcontroller tracker in the Google account.
+
+        Static (default): returns its fixed advertisement key ('eid'), which is flashed onto the tag.
+        Rolling: returns the identity key ('eik') and pairing date ('pairDate'); the tag computes
+        a new EID every 1024 seconds from them (findmyhaystack nRF firmware).
+        """
         self._require_configured()
         from FMDNCrypto.key_derivation import FMDNOwnerOperations
         from FMDNCrypto.eid_generator import ROTATION_PERIOD, generate_eid
@@ -156,6 +242,7 @@ class GoogleFindMyService:
         eik = secrets.token_bytes(32)
         eid = generate_eid(eik, 0)
         pair_date = int(time.time())
+        # the tag's clock counts from the pairing date, the first window starts there
 
         request = RegisterBleDeviceRequest()
         request.fastPairModelId = mcu_fast_pair_model_id
@@ -177,16 +264,15 @@ class GoogleFindMyService:
         secrets_.ownerKeyVersion = 1
         secrets_.creationDate.seconds = pair_date
 
-        time_counter = pair_date
-        for _ in range(int(max_truncated_eid_seconds_server / ROTATION_PERIOD)):
+        for timestamp, truncated in precomputed_eids(eik, pair_date, pair_date,
+                                                     max_truncated_eid_seconds_server - ROTATION_PERIOD, rolling):
             info = PublicKeyIdList.PublicKeyIdInfo()
-            info.publicKeyId.truncatedEid = eid[:10]
-            info.timestamp.seconds = time_counter
+            info.publicKeyId.truncatedEid = truncated
+            info.timestamp.seconds = timestamp
             request.e2eePublicKeyRegistration.publicKeyIdList.publicKeyIdInfo.append(info)
-            time_counter += ROTATION_PERIOD
 
         request.manufacturerName = 'findmyhaystack'
-        request.modelName = 'DIY tag'
+        request.modelName = ROLLING_MODEL_NAME if rolling else 'DIY tag'
         owner_ops = FMDNOwnerOperations()
         owner_ops.generate_keys(identity_key=eik)
         request.ringKey = owner_ops.ringing_key
@@ -206,7 +292,11 @@ class GoogleFindMyService:
                 break
             time.sleep(2)
 
-        return {'id': canonic_id, 'name': name, 'eid': eid.hex(), 'eidBase64': _b64(eid)}
+        if rolling:
+            if canonic_id:
+                self._remember_rolling(canonic_id)
+            return {'id': canonic_id, 'name': name, 'rolling': True, 'eik': eik.hex(), 'pairDate': pair_date}
+        return {'id': canonic_id, 'name': name, 'rolling': False, 'eid': eid.hex(), 'eidBase64': _b64(eid)}
 
     # ------------------------------------------------------------------ locating
 
@@ -271,6 +361,7 @@ class GoogleFindMyService:
         registration = device_update.deviceMetadata.information.deviceRegistration
         identity_key = retrieve_identity_key(registration)
         is_mcu = is_mcu_tracker(registration)
+        rolling = is_mcu and self._is_rolling(registration, canonic_id)
         locations = device_update.deviceMetadata.information.locationInformation.reports.recentLocationAndNetworkLocations
 
         entries = list(zip(locations.networkLocations, locations.networkLocationTimestamps))
@@ -285,6 +376,9 @@ class GoogleFindMyService:
             try:
                 if encrypted.publicKeyRandom == b'':  # own report
                     plain = decrypt_aes_gcm(hashlib.sha256(identity_key).digest(), encrypted.encryptedLocation)
+                elif rolling:
+                    plain = self._decrypt_rolling(canonic_id, identity_key, encrypted, registration.pairDate,
+                                                  int(timestamp.seconds), loc.geoLocation.deviceTimeOffset)
                 else:
                     offset = 0 if is_mcu else loc.geoLocation.deviceTimeOffset
                     plain = decrypt(identity_key, encrypted.encryptedLocation, encrypted.publicKeyRandom, offset)
@@ -304,6 +398,32 @@ class GoogleFindMyService:
                 'network': 'google',
             })
         return reports
+
+    def _decrypt_rolling(self, canonic_id, identity_key, encrypted, pair_date, report_time, device_time_offset):
+        """
+        A rolling tag encrypts with the EID of the window its own clock was in. That clock may lag
+        behind (battery change), so the windows before the report time are tried as well; the
+        AES-EAX tag tells which one is right.
+        """
+        from FMDNCrypto.eid_generator import ROTATION_PERIOD
+        from FMDNCrypto.foreign_tracker_cryptor import decrypt
+
+        base = report_time - pair_date
+        base -= base % ROTATION_PERIOD
+        lag = self._rolling_lag.get(canonic_id, 0)
+        candidates = []
+        for offset in ([device_time_offset] if device_time_offset else []) + [base - lag] + \
+                [base - i * ROTATION_PERIOD for i in range(-_ROLLING_WINDOWS_AHEAD, _ROLLING_WINDOWS_BEHIND + 1)]:
+            if offset >= 0 and offset not in candidates:
+                candidates.append(offset)
+        for offset in candidates:
+            try:
+                plain = decrypt(identity_key, encrypted.encryptedLocation, encrypted.publicKeyRandom, offset)
+            except Exception:
+                continue
+            self._rolling_lag[canonic_id] = base - (offset - offset % ROTATION_PERIOD)
+            return plain
+        raise ValueError('no EID window matches this report')
 
     # ------------------------------------------------------------------ history
 

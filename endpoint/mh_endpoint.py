@@ -91,7 +91,7 @@ class ServerHandler(BaseHTTPRequestHandler):
                 self.sendJson(200, {'results': results, 'errors': errors})
             elif method == 'POST' and path == '/google/register':
                 body = self.readJsonBody()
-                self.sendJson(200, google.register_custom_tracker(body.get('name')))
+                self.sendJson(200, google.register_custom_tracker(body.get('name'), bool(body.get('rolling', False))))
             else:
                 self.sendJson(404, {'error': 'Unknown Google endpoint'})
         except google_service.GoogleNotConfigured as e:

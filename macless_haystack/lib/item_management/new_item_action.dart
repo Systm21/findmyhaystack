@@ -72,7 +72,7 @@ class NewKeyAction extends StatelessWidget {
               ]),
               GroupedSection(header: 'Import', children: [
                 option(Icons.description_outlined, AppColors.apple, 'From JSON file',
-                    'Exported from this app or generate_keys.py', () async {
+                    'From FindMyHaystack Studio, this app or generate_keys.py', () async {
                   await _importFile(sheetContext);
                 }),
                 option(Icons.key_outlined, AppColors.apple, 'Apple private key',

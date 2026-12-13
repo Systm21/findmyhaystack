@@ -9,6 +9,9 @@ this script runs on your desktop computer, not inside the Docker container.
     pip install -r endpoint/requirements-google-setup.txt
     python endpoint/google_setup.py                 # login, list trackers
     python endpoint/google_setup.py --register "Keys"   # also register a new DIY tag
+    python endpoint/google_setup.py --register "Keys" --rolling   # ... with rotating EIDs (nRF only)
+
+FindMyHaystack Studio (desktop app) does all of this with a GUI.
 
 The result is written to endpoint/data/google_secrets.json. Copy that file into the data
 folder (volume) of your findmyhaystack endpoint and restart it.
@@ -33,6 +36,8 @@ def main():
                         help='where to store the Google secrets (default: endpoint/data/google_secrets.json)')
     parser.add_argument('--register', metavar='NAME',
                         help='register a new DIY tag with this name and print its advertisement key')
+    parser.add_argument('--rolling', action='store_true',
+                        help='register the tag with rotating EIDs (needs the findmyhaystack nRF firmware v0.2+)')
     args = parser.parse_args()
 
     os.makedirs(os.path.dirname(os.path.abspath(args.secrets)), exist_ok=True)
@@ -55,13 +60,20 @@ def main():
         print(f"  {d['kind']:8} {d['name']:30} {d['id']}")
 
     if args.register:
-        result = service.register_custom_tracker(args.register)
+        result = service.register_custom_tracker(args.register, rolling=args.rolling)
         print('\nNew DIY tag registered:')
         print(f"  Name:              {result['name']}")
         print(f"  Google device id:  {result['id']}")
-        print(f"  Advertisement key: {result['eid']}  (hex, 20 bytes)")
-        print('  Keep this key: it is not shown again. Flash it with the findmyhaystack firmware')
-        print('  (see README.md, step 4) and link the device id in the app.')
+        if result['rolling']:
+            print(f"  Identity key:      {result['eik']}  (hex, 32 bytes)")
+            print(f"  Pairing date:      {result['pairDate']}")
+            print('  Keep both values: they are not shown again. Patch them into the nRF firmware with')
+            print(f"  patch_firmware.py nrf ... --google-eik {result['eik']} --google-pair-date {result['pairDate']}")
+            print('  right before flashing (the tag clock is set when patching), then link the device id in the app.')
+        else:
+            print(f"  Advertisement key: {result['eid']}  (hex, 20 bytes)")
+            print('  Keep this key: it is not shown again. Flash it with the findmyhaystack firmware')
+            print('  (see README.md, step 4) and link the device id in the app.')
 
     print(f'\nDone. Copy {args.secrets} into the data folder of your endpoint and restart it.')
 

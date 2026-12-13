@@ -118,3 +118,68 @@ def test_not_configured(service):
     assert not service.is_configured()
     with pytest.raises(google_service.GoogleNotConfigured):
         service.list_devices()
+
+
+# ---------------------------------------------------------------------- rolling EIDs
+
+def test_precomputed_eids_static_and_rolling():
+    from FMDNCrypto.eid_generator import generate_eid
+    eik = os.urandom(32)
+    pair = 1_700_000_000
+    static = google_service.precomputed_eids(eik, pair, pair + 5000, 4 * 1024, rolling=False)
+    assert len({t for t, _ in static}) == len(static)
+    assert {e for _, e in static} == {generate_eid(eik, 0)[:10]}
+    rolling = google_service.precomputed_eids(eik, pair, pair + 5000, 4 * 1024, rolling=True)
+    assert [t for t, _ in rolling] == [t for t, _ in static]
+    for timestamp, truncated in rolling:
+        assert (timestamp - pair) % 1024 == 0
+        assert truncated == generate_eid(eik, timestamp - pair)[:10]
+    assert rolling[0][0] <= pair + 5000 < rolling[1][0]
+
+
+def _rolling_update(eik, pair_date, report_time, tag_offset):
+    from FMDNCrypto.eid_generator import generate_eid
+    from FMDNCrypto.foreign_tracker_cryptor import encrypt
+    from ProtoDecoders import DeviceUpdate_pb2
+    from SpotApi.CreateBleDevice.config import mcu_fast_pair_model_id
+
+    update = DeviceUpdate_pb2.DeviceUpdate()
+    registration = update.deviceMetadata.information.deviceRegistration
+    registration.fastPairModelId = mcu_fast_pair_model_id
+    registration.model = google_service.ROLLING_MODEL_NAME
+    registration.pairDate = pair_date
+    rl = update.deviceMetadata.information.locationInformation.reports.recentLocationAndNetworkLocations
+    encrypted, sx = encrypt(_location_bytes(46.95, 7.44), os.urandom(20), generate_eid(eik, tag_offset))
+    report = rl.networkLocations.add()
+    report.status = 2
+    report.geoLocation.encryptedReport.publicKeyRandom = sx
+    report.geoLocation.encryptedReport.encryptedLocation = encrypted
+    rl.networkLocationTimestamps.add().seconds = report_time
+    return update
+
+
+@pytest.mark.parametrize('lag_windows', [0, 1, 7, 60])
+def test_rolling_report_is_decrypted_even_if_the_tag_clock_lags(service, lag_windows):
+    pair = int(time.time()) - 10 * 86400
+    now = int(time.time())
+    tag_offset = now - pair - lag_windows * 1024 - 300
+    reports = service._decrypt('rolling-cid', _rolling_update(service.test_eik, pair, now, tag_offset))
+    assert len(reports) == 1
+    assert reports[0]['lat'] == pytest.approx(46.95, abs=1e-6)
+
+
+def test_rolling_report_from_unrelated_window_is_dropped(service):
+    pair = int(time.time()) - 10 * 86400
+    now = int(time.time())
+    reports = service._decrypt('rolling-cid', _rolling_update(service.test_eik, pair, now, 5 * 1024))
+    assert reports == []
+
+
+def test_rolling_flag_from_local_registry(service):
+    from ProtoDecoders import DeviceUpdate_pb2
+    registration = DeviceUpdate_pb2.DeviceUpdate().deviceMetadata.information.deviceRegistration
+    assert not service._is_rolling(registration, 'cid-1')
+    service._remember_rolling('cid-1')
+    assert service._is_rolling(registration, 'cid-1')
+    registration.model = google_service.ROLLING_MODEL_NAME
+    assert service._is_rolling(registration, 'other')

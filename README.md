@@ -15,6 +15,10 @@ FindMyHaystack is a fork of [Macless Haystack](https://github.com/dchristl/macle
 - **One endpoint.** The Docker endpoint talks to Apple (via Anisette) and to Google (via the Nova/Spot APIs of
   [GoogleFindMyTools](https://github.com/leonboe1/GoogleFindMyTools)). It keeps a location history for Google tags,
   because Google itself only returns the latest positions, and it keeps your DIY tags announced to Google.
+- **FindMyHaystack Studio**, a desktop app for Windows (portable to macOS/Linux), creates the keys, registers the tag at
+  Google, flashes it with an ST-Link or over USB and writes the import file for the app – no command line needed.
+- **Rolling keys** (optional): the tag switches between several Apple keys and computes a new Google ID every 1024 seconds,
+  like a commercial Find Hub tracker.
 - You can also use only one of the two networks, link existing Google trackers, or keep using plain OpenHaystack tags.
 
 <p>
@@ -111,6 +115,15 @@ FindMyHaystack is a fork of [Macless Haystack](https://github.com/dchristl/macle
 
 <details><summary>4. Create a tag and flash it</summary>
 
+**With FindMyHaystack Studio (recommended, Windows):** download `FindMyHaystackStudio.exe` from the
+[latest release](https://github.com/supaeasy/findmyhaystack/releases), sign in to Google once, then
+**New Tag → Flash → Add to the app**. It also saves the Google login for the endpoint (step 2).
+Details: [studio/README.md](studio/README.md).
+
+<img src="images/studio.jpg" width="700" alt="FindMyHaystack Studio" />
+
+**With the app and the command line:**
+
 1. In the app tap **+ → New tag**, choose a name and switch on **Google Find Hub** if you want both networks.
    The app creates the Apple key pair and registers the tag in your Google account.
 2. The next screen shows the keys to flash and the matching command. Download `patch_firmware.py` and the firmware from the
@@ -138,8 +151,9 @@ Other ways to add tags:
   automatically. If it is off for more than about four days, Google stops matching reports until it runs again.
 - **Google reports are sparse by default.** With *"Only in high-traffic areas"* Google only reports a tag when several
   Android phones see it. Use *"With network in all areas"* (see prerequisites) for better coverage.
-- **Static keys.** Like OpenHaystack, the firmware uses fixed keys (Apple: rotating through the keys you flash, Google: one
-  fixed EID). A fixed advertisement can be recognised by anyone scanning for it. Do not use these tags to track people.
+- **Fixed or rolling keys.** By default the firmware uses fixed keys like OpenHaystack (Apple: the keys you flash, Google: one
+  fixed ID). A fixed advertisement can be recognised by anyone scanning for it. Rolling keys (Studio or `patch_firmware.py`,
+  nRF only for Google) make that much harder. Do not use these tags to track people.
 - **Battery.** With both networks the nRF firmware switches network every 10 seconds and advertises every 2 seconds
   instead of every 5 seconds, so expect a shorter battery life than with one network. The ESP32 firmware switches
   network on every wake-up and keeps its power profile.

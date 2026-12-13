@@ -4,9 +4,10 @@
 /*
  * Google Find Hub (Find My Device Network, FMDN) advertisement for DIY trackers.
  *
- * The tracker advertises a static 20 byte ephemeral identifier (EID) that was registered in
- * the owner's Google account (endpoint/google_setup.py --register or the app). The endpoint
- * announces this EID to Google every few hours, so no clock or crypto is needed on the tag.
+ * Static mode: the tracker advertises a fixed 20 byte ephemeral identifier (EID) that was
+ * registered in the owner's Google account; no clock or crypto is needed on the tag.
+ * Rolling mode: the EID is recomputed every 1024 seconds (fmdn_eid.c).
+ * In both modes the endpoint announces the upcoming EIDs to Google every few hours.
  */
 
 #define FINDHUB_EID_LENGTH 20

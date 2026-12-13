@@ -9,6 +9,14 @@ APPLICATION_SRCS += app_error.c
 APPLICATION_SRCS += app_error_weak.c
 APPLICATION_SRCS += nrf_drv_clock.c
 APPLICATION_SRCS += app_timer.c
+# Rolling Google Find Hub EIDs (fmdn_eid.c)
+APPLICATION_SRCS += uECC.c
+APPLICATION_SRCS += aes.c
+SOURCE_PATHS += third_party/micro-ecc third_party/tiny-aes
+LIBRARY_PATHS += third_party/micro-ecc third_party/tiny-aes
+CFLAGS += -DuECC_ENABLE_VLI_API=1 -DuECC_OPTIMIZATION_LEVEL=1 -DuECC_SUPPORT_COMPRESSED_POINT=0
+CFLAGS += -DuECC_SUPPORTS_secp192r1=0 -DuECC_SUPPORTS_secp224r1=0 -DuECC_SUPPORTS_secp256r1=0 -DuECC_SUPPORTS_secp256k1=0
+CFLAGS += -DAES256=1 -DCBC=0 -DCTR=0
 
 USE_NRF52 := $(filter nrf52,$(MAKECMDGOALS))
 

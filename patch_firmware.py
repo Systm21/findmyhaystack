@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Writes your Apple Find My keys and/or your Google Find Hub advertisement key (EID)
-into a findmyhaystack firmware. Works on Windows, macOS and Linux (no xxd/dd needed).
+Writes your Apple Find My keys and/or your Google Find Hub key into a findmyhaystack firmware.
+Works on Windows, macOS and Linux (no xxd/dd needed). FindMyHaystack Studio does the same with a GUI.
 
 nRF51 / nRF52 (patches the firmware binary):
 
@@ -18,95 +18,189 @@ Instead of a keyfile you can pass Apple advertisement keys directly (Base64, as 
 Leave out the Apple or the Google part for a single-network tag.
 The Google key comes from the app (Accessory > Google Find Hub > Register new tag)
 or from 'python endpoint/google_setup.py --register NAME'.
+
+Rolling keys (nRF51/nRF52 only):
+
+  * Apple: pass several keys (keyfile with -n > 1 or --apple-key several times); the tag switches
+    to the next one every --apple-interval minutes (default 30).
+  * Google: instead of a static EID pass the identity key and pairing date of a tag registered
+    with rolling EIDs ('google_setup.py --register NAME --rolling'):
+        --google-eik 64 hex chars --google-pair-date UNIX_TIME
+    The tag then computes a new EID every 1024 seconds. Its clock is set when patching,
+    so flash the result right away.
 """
 
 import argparse
 import base64
 import binascii
 import os
+import struct
 import sys
+import time
 
 APPLE_MARKER = b'OFFLINEFINDINGPUBLICKEYHERE!'
 GOOGLE_MARKER = b'GOOGLE_FINDHUB_EID!!'
+CONFIG_MARKER = b'FMH_CONFIG_V1!!!'
 APPLE_KEY_LEN = 28
-MAX_APPLE_KEYS_NRF = 20
+MAX_APPLE_KEYS_NRF = 50
 GOOGLE_EID_LEN = 20
+GOOGLE_EIK_LEN = 32
+CONFIG_FLAG_GOOGLE_ROLLING = 0x01
+ESP32_KEY_PARTITION_OFFSET = 0x110000
 
+
+class PatchError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------------------- parsing
 
 def read_apple_keyfile(path):
     data = open(path, 'rb').read()
-    count = data[0]
+    count = data[0] if data else 0
     keys = data[1:1 + count * APPLE_KEY_LEN]
     if count == 0 or len(keys) != count * APPLE_KEY_LEN:
-        sys.exit(f'{path} is not a valid keyfile (expected {count} keys of {APPLE_KEY_LEN} bytes)')
-    return count, keys
+        raise PatchError(f'{path} is not a valid keyfile (expected {count} keys of {APPLE_KEY_LEN} bytes)')
+    return [keys[i * APPLE_KEY_LEN:(i + 1) * APPLE_KEY_LEN] for i in range(count)]
 
 
-def apple_keys_from_args(args):
-    """Returns (count, concatenated 28 byte keys) from --apple and/or --apple-key."""
-    count, keys = 0, b''
-    if args.apple:
-        count, keys = read_apple_keyfile(args.apple)
-    for value in args.apple_key or []:
-        key = base64.b64decode(value.strip())
-        if len(key) != APPLE_KEY_LEN:
-            sys.exit(f'An Apple advertisement key must be {APPLE_KEY_LEN} bytes, got {len(key)}')
-        count, keys = count + 1, keys + key
-    return count, keys
+def parse_apple_key(value):
+    key = base64.b64decode(value.strip())
+    if len(key) != APPLE_KEY_LEN:
+        raise PatchError(f'An Apple advertisement key must be {APPLE_KEY_LEN} bytes, got {len(key)}')
+    return key
+
+
+def parse_bytes(value, length, what):
+    value = value.strip()
+    try:
+        data = binascii.unhexlify(value.replace(' ', '').replace(':', ''))
+    except binascii.Error:
+        data = base64.b64decode(value)
+    if len(data) != length:
+        raise PatchError(f'{what} must be {length} bytes ({2 * length} hex characters), got {len(data)}')
+    return data
 
 
 def parse_google_eid(value):
-    value = value.strip()
-    try:
-        eid = binascii.unhexlify(value.replace(' ', '').replace(':', ''))
-    except binascii.Error:
-        eid = base64.b64decode(value)
-    if len(eid) != GOOGLE_EID_LEN:
-        sys.exit(f'The Google advertisement key must be {GOOGLE_EID_LEN} bytes (40 hex characters), got {len(eid)}')
-    return eid
+    return parse_bytes(value, GOOGLE_EID_LEN, 'The Google advertisement key (EID)')
 
 
-def find_unique(data, marker, what):
+def parse_google_eik(value):
+    return parse_bytes(value, GOOGLE_EIK_LEN, 'The Google identity key (EIK)')
+
+
+# ---------------------------------------------------------------------------- patching (also used by FindMyHaystack Studio)
+
+def _find_unique(data, marker, what):
     first = data.find(marker)
     if first < 0:
-        sys.exit(f'{what} placeholder not found – is this a findmyhaystack firmware that was not patched before?')
+        raise PatchError(f'{what} placeholder not found – is this a findmyhaystack firmware that was not patched before?')
     if data.find(marker, first + 1) >= 0:
-        sys.exit(f'{what} placeholder found more than once, refusing to patch')
+        raise PatchError(f'{what} placeholder found more than once, refusing to patch')
     return first
 
 
-def patch_nrf(args):
-    firmware = bytearray(open(args.firmware, 'rb').read())
-    count, keys = apple_keys_from_args(args)
-    if count:
-        if count > MAX_APPLE_KEYS_NRF:
-            sys.exit(f'The nRF firmware supports at most {MAX_APPLE_KEYS_NRF} keys')
-        offset = find_unique(firmware, APPLE_MARKER, 'Apple key')
-        firmware[offset:offset + len(keys)] = keys
-        print(f'Apple Find My: {count} key(s) written at offset {offset}')
-    if args.google:
-        eid = parse_google_eid(args.google)
-        offset = find_unique(firmware, GOOGLE_MARKER, 'Google EID')
-        firmware[offset:offset + GOOGLE_EID_LEN] = eid
-        print(f'Google Find Hub: EID written at offset {offset}')
+def patch_nrf_firmware(firmware, apple_keys=(), apple_interval_minutes=0, google_eid=None,
+                       google_eik=None, google_pair_date=None, now=None):
+    """
+    Returns a patched copy of an nRF51/nRF52 firmware image and a list of log lines.
 
+    apple_keys:      list of 28 byte Apple advertisement keys (rotated in this order)
+    google_eid:      20 byte static EID, or
+    google_eik/google_pair_date: identity key and pairing date (unix time) for rolling EIDs
+    """
+    firmware = bytearray(firmware)
+    log = []
+    apple_keys = list(apple_keys)
+    if google_eid is not None and google_eik is not None:
+        raise PatchError('Give either a static Google EID or a rolling identity key, not both')
+    if apple_keys:
+        if len(apple_keys) > MAX_APPLE_KEYS_NRF:
+            raise PatchError(f'The nRF firmware supports at most {MAX_APPLE_KEYS_NRF} Apple keys')
+        offset = _find_unique(firmware, APPLE_MARKER, 'Apple key')
+        blob = b''.join(apple_keys)
+        firmware[offset:offset + len(blob)] = blob
+        log.append(f'Apple Find My: {len(apple_keys)} key(s) written at offset {offset}')
+    if google_eid is not None:
+        offset = _find_unique(firmware, GOOGLE_MARKER, 'Google EID')
+        firmware[offset:offset + GOOGLE_EID_LEN] = google_eid
+        log.append(f'Google Find Hub: static EID written at offset {offset}')
+
+    interval = int(apple_interval_minutes or 0)
+    if not 0 <= interval <= 0xFFFF:
+        raise PatchError('The Apple key interval must be between 1 and 65535 minutes')
+    if google_eik is not None or (interval and len(apple_keys) > 1):
+        try:
+            config_offset = _find_unique(firmware, CONFIG_MARKER, 'Settings')
+        except PatchError:
+            raise PatchError('This firmware has no settings block – rolling keys need findmyhaystack firmware v0.2 or newer')
+        flags = 0
+        counter = 0
+        eik = bytes(GOOGLE_EIK_LEN)
+        if google_eik is not None:
+            if google_pair_date is None:
+                raise PatchError('Rolling Google keys need the pairing date of the tag')
+            now = int(time.time()) if now is None else int(now)
+            counter = now - int(google_pair_date)
+            if counter < 0:
+                raise PatchError('The pairing date lies in the future – check the clock of this computer')
+            flags |= CONFIG_FLAG_GOOGLE_ROLLING
+            eik = google_eik
+            log.append(f'Google Find Hub: rolling EIDs, clock set to {counter} s after pairing')
+        if interval and len(apple_keys) > 1:
+            log.append(f'Apple Find My: switching keys every {interval} minutes')
+        settings = struct.pack('<BBHI', flags, 0, interval, counter) + eik
+        start = config_offset + len(CONFIG_MARKER)
+        firmware[start:start + len(settings)] = settings
+    return bytes(firmware), log
+
+
+def build_esp32_key_partition(apple_keys=(), google_eid=None):
+    """Key partition for the ESP32 firmware: [count][count * 28 byte keys]["FMDN"][20 byte EID]."""
+    apple_keys = list(apple_keys)
+    if len(apple_keys) > 255:
+        raise PatchError('Too many Apple keys')
+    partition = bytes([len(apple_keys)]) + b''.join(apple_keys)
+    if google_eid is not None:
+        partition += b'FMDN' + google_eid
+    return partition
+
+
+# ---------------------------------------------------------------------------- command line
+
+def _apple_keys_from_args(args):
+    keys = read_apple_keyfile(args.apple) if args.apple else []
+    keys += [parse_apple_key(v) for v in (args.apple_key or [])]
+    return keys
+
+
+def _cli_nrf(args):
+    firmware = open(args.firmware, 'rb').read()
+    patched, log = patch_nrf_firmware(
+        firmware,
+        apple_keys=_apple_keys_from_args(args),
+        apple_interval_minutes=args.apple_interval or 0,
+        google_eid=parse_google_eid(args.google) if args.google else None,
+        google_eik=parse_google_eik(args.google_eik) if args.google_eik else None,
+        google_pair_date=args.google_pair_date)
+    for line in log:
+        print(line)
     out = args.output or os.path.splitext(args.firmware)[0] + '_patched.bin'
-    open(out, 'wb').write(firmware)
+    open(out, 'wb').write(patched)
     print(f'Patched firmware: {out}')
-    print('Flash it, e.g.: openocd -f interface/stlink.cfg -f target/nrf51.cfg '
-          f'-c "init; halt; nrf51 mass_erase; program {os.path.basename(out)}; reset; exit"')
+    print('Flash it right away, e.g.: openocd -f interface/stlink.cfg -f target/nrf51.cfg '
+          f'-c "init; halt; nrf5 mass_erase; program {os.path.basename(out)} 0x0 verify; reset; exit"')
 
 
-def patch_esp32(args):
-    partition = bytearray()
-    count, keys = apple_keys_from_args(args)
-    if count:
-        partition += bytes([count]) + keys
-        print(f'Apple Find My: {count} key(s)')
-    else:
-        partition += bytes([0])
+def _cli_esp32(args):
+    if args.google_eik:
+        raise PatchError('Rolling Google keys are only supported by the nRF51/nRF52 firmware so far')
+    keys = _apple_keys_from_args(args)
+    partition = build_esp32_key_partition(keys, parse_google_eid(args.google) if args.google else None)
+    if keys:
+        print(f'Apple Find My: {len(keys)} key(s)')
     if args.google:
-        partition += b'FMDN' + parse_google_eid(args.google)
         print('Google Find Hub: EID added')
     out = args.output or 'findmyhaystack_keys.bin'
     open(out, 'wb').write(partition)
@@ -123,12 +217,20 @@ def main():
         p.add_argument('--apple', metavar='KEYFILE', help='PREFIX_keyfile created by generate_keys.py')
         p.add_argument('--apple-key', metavar='BASE64', action='append',
                        help='Apple advertisement key (Base64), can be given several times')
-        p.add_argument('--google', metavar='EID', help='Google advertisement key (40 hex characters or Base64)')
+        p.add_argument('--apple-interval', metavar='MINUTES', type=int,
+                       help='with several Apple keys: minutes between key changes (default 30)')
+        p.add_argument('--google', metavar='EID', help='static Google advertisement key (40 hex characters or Base64)')
+        p.add_argument('--google-eik', metavar='HEX', help='Google identity key of a rolling tag (64 hex characters)')
+        p.add_argument('--google-pair-date', metavar='UNIX_TIME', type=int,
+                       help='pairing date of the rolling Google tag')
         p.add_argument('-o', '--output', help='output file')
     args = parser.parse_args()
-    if not args.apple and not args.apple_key and not args.google:
-        parser.error('give --apple/--apple-key and/or --google')
-    patch_nrf(args) if args.target == 'nrf' else patch_esp32(args)
+    if not args.apple and not args.apple_key and not args.google and not args.google_eik:
+        parser.error('give --apple/--apple-key and/or --google/--google-eik')
+    try:
+        _cli_nrf(args) if args.target == 'nrf' else _cli_esp32(args)
+    except PatchError as e:
+        sys.exit(str(e))
 
 
 if __name__ == '__main__':

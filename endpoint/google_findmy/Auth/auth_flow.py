@@ -26,8 +26,9 @@ def request_oauth_account_token_flow():
 > For macOS users only: Make that you allow Python (or PyCharm) to control Chrome if prompted. 
     """)
 
-    # Press enter to continue
-    input("[AuthFlow] Press Enter to continue...")
+    # Press enter to continue (findmyhaystack: not in the desktop app, which asks before starting)
+    if os.environ.get('GOOGLE_FINDMY_NO_PROMPT') != '1':
+        input("[AuthFlow] Press Enter to continue...")
 
     # Automatically install and set up the Chrome driver
     print("[AuthFlow] Installing ChromeDriver...")
