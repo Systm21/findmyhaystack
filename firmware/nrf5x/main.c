@@ -48,18 +48,21 @@
 
 APP_TIMER_DEF(m_tick_timer_id);
 
+/* Patched data lives in flash. 'const volatile' alone is not enough for every GCC version, so name the section. */
+#define IN_FLASH(name) __attribute__((used, section(".rodata." name)))
+
 /*
  * Apple Find My: space for MAX_KEYS public keys, patched into the binary after the build.
  * Kept in flash (const) to save RAM; volatile so the compiler never folds the placeholder.
  */
-static const volatile char public_key[MAX_KEYS][APPLE_KEY_LENGTH] __attribute__((nonstring, used)) = {
+static const volatile char public_key[MAX_KEYS][APPLE_KEY_LENGTH] __attribute__((nonstring)) IN_FLASH("fmh_apple") = {
     "OFFLINEFINDINGPUBLICKEYHERE!",
 };
 
 /*
  * Google Find Hub, static mode: 20 byte EID, patched into the binary after the build.
  */
-static const volatile char google_eid[FINDHUB_EID_LENGTH] __attribute__((nonstring, used)) = "GOOGLE_FINDHUB_EID!!";
+static const volatile char google_eid[FINDHUB_EID_LENGTH] __attribute__((nonstring)) IN_FLASH("fmh_google") = "GOOGLE_FINDHUB_EID!!";
 
 /*
  * Settings block, patched after the build. Layout (little endian):
@@ -76,14 +79,14 @@ static const volatile char google_eid[FINDHUB_EID_LENGTH] __attribute__((nonstri
 #define CFG_GOOGLE_COUNTER 20
 #define CFG_GOOGLE_EIK 24
 #define CFG_FLAG_GOOGLE_ROLLING 0x01
-static const volatile uint8_t fmh_config[64] __attribute__((used, aligned(4))) = "FMH_CONFIG_V1!!!";
+static const volatile uint8_t fmh_config[64] __attribute__((aligned(4))) IN_FLASH("fmh_config") = "FMH_CONFIG_V1!!!";
 
 /*
  * Flash page that keeps the Google time counter across resets (battery change). Part of the
  * image, so every flashing starts it empty (0xFF). Values are appended, the page is erased when full.
  */
 static const volatile uint32_t clock_store[CLOCK_STORE_WORDS]
-    __attribute__((used, aligned(FLASH_PAGE_SIZE))) = {[0 ... CLOCK_STORE_WORDS - 1] = 0xFFFFFFFF};
+    __attribute__((aligned(FLASH_PAGE_SIZE))) IN_FLASH("fmh_clock") = {[0 ... CLOCK_STORE_WORDS - 1] = 0xFFFFFFFF};
 
 typedef enum { NETWORK_APPLE, NETWORK_GOOGLE } network_t;
 
