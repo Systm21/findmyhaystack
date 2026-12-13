@@ -185,14 +185,13 @@ jobs:
         run: |
           pip install -r studio/requirements.txt pyinstaller
           pyinstaller --noconfirm --distpath dist studio/studio.spec
-      - name: Self test (opens the window, renders the UI through the Python bridge)
+      - name: Self test (UI through the Python bridge, Google login and flashing modules load)
         shell: pwsh
-        continue-on-error: true
         run: |
           $report = Join-Path $PWD 'selftest.json'
           $p = Start-Process dist/FindMyHaystackStudio.exe -ArgumentList '--selftest', "`"$report`"" -PassThru
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'The Studio did not finish its self test' }
-          Get-Content $report
+          Get-Content $report | Out-Host
           if (-not (Get-Content $report | ConvertFrom-Json).ok) { throw 'Self test failed' }
       - uses: actions/upload-artifact@v7
         with:

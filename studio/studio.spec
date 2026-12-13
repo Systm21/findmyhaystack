@@ -10,7 +10,7 @@
 import os
 import sys
 
-from PyInstaller.utils.hooks import collect_all
+from PyInstaller.utils.hooks import collect_all, copy_metadata
 
 HERE = os.path.abspath(SPECPATH)
 REPO = os.path.dirname(HERE)
@@ -33,6 +33,13 @@ for folder in ('firmware', 'openocd'):
     path = os.path.join(HERE, 'build', folder)
     if os.path.isdir(path):
         datas.append((path, folder))
+
+# Packages that read their own version at runtime (importlib.metadata) need their metadata
+for package in ('gpsoauth', 'esptool', 'pywebview', 'selenium', 'undetected-chromedriver'):
+    try:
+        datas += copy_metadata(package)
+    except Exception:
+        pass
 
 binaries = []
 hiddenimports = ['google_service', 'patch_firmware', 'setuptools._distutils', 'setuptools._distutils.version'] + google_modules
