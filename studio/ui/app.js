@@ -400,7 +400,7 @@
       onTaskDone(e.type, e.result);
     } else if (e.state === 'error') {
       Object.assign(t, { state: 'error', error: e.error });
-      if (e.type === 'create-tag') toast(e.error, 'error');
+      toast(e.error, 'error');
       updateTask(e.type);
     }
   };

@@ -14,6 +14,22 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+# undetected-chromedriver (Google login) still imports distutils, which Python 3.12+ only has through
+# setuptools. Source installs get it from setuptools' import hook, frozen builds need this alias.
+try:
+    import distutils.version  # noqa: F401
+except ImportError:
+    import setuptools._distutils as _distutils
+    import setuptools._distutils.version  # noqa: F401
+    sys.modules['distutils'] = _distutils
+    sys.modules['distutils.version'] = _distutils.version
+
+# Modules the Google login and flashing need at runtime; --selftest checks that they load
+RUNTIME_MODULES = ['undetected_chromedriver', 'selenium.webdriver', 'chrome_driver', 'Auth.auth_flow',
+                   'KeyBackup.shared_key_flow', 'NovaApi.ListDevices.nbe_list_devices',
+                   'SpotApi.GetEidInfoForE2eeDevices.get_owner_key', 'esptool', 'serial.tools.list_ports',
+                   'patch_firmware']
+
 import webview  # noqa: E402
 
 from fmh_studio import paths  # noqa: E402
@@ -23,6 +39,7 @@ from fmh_studio.api import Api  # noqa: E402
 def _selftest(window, report):
     """--selftest: waits until the UI has rendered through the Python bridge, reports, closes."""
     result = {'ok': False}
+    imports = _check_imports()
     try:
         for _ in range(60):
             time.sleep(0.5)
@@ -32,13 +49,29 @@ def _selftest(window, report):
                 " version: document.getElementById('version')?.textContent})")
             state = json.loads(state) if state else {}
             if state.get('version'):
-                result = {'ok': True, **state}
+                result = {'ok': all(v == 'ok' for v in imports.values()), **state}
                 break
     except Exception as e:
         result = {'ok': False, 'error': str(e)}
+    result['imports'] = imports
     with open(report, 'w', encoding='utf-8') as f:
-        json.dump(result, f)
+        json.dump(result, f, indent=1)
     window.destroy()
+
+
+def _check_imports():
+    import importlib
+    from fmh_studio import google, flasher
+    google._get_service()  # puts the Google code on the path like a real login does
+    flasher._patcher()
+    results = {}
+    for name in RUNTIME_MODULES:
+        try:
+            importlib.import_module(name)
+            results[name] = 'ok'
+        except Exception as e:
+            results[name] = f'{e.__class__.__name__}: {e}'
+    return results
 
 
 def main():

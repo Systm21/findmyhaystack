@@ -51,9 +51,7 @@ def main():
 
     service = google_service.GoogleFindMyService(args.secrets, os.path.join(HERE, 'data', 'google_history.json'))
 
-    from SpotApi.GetEidInfoForE2eeDevices.get_owner_key import get_owner_key
-    devices = service.list_devices(force=True)
-    get_owner_key()  # forces the end-to-end key retrieval now, not later on the server
+    devices = service.login() if not service.is_configured() else service.list_devices(force=True)
 
     print('\nYour Google Find Hub devices:')
     for d in devices:

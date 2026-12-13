@@ -42,11 +42,7 @@ def status():
 
 def login():
     """Opens Chrome for the Google login and the Android screen lock PIN (blocking, run in a thread)."""
-    service = _get_service()
-    devices = service.list_devices(force=True)
-    from SpotApi.GetEidInfoForE2eeDevices.get_owner_key import get_owner_key
-    get_owner_key()  # unlocks the end-to-end keys now (second Chrome window)
-    return devices
+    return _get_service().login()
 
 
 def devices():

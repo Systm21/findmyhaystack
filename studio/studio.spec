@@ -35,7 +35,7 @@ for folder in ('firmware', 'openocd'):
         datas.append((path, folder))
 
 binaries = []
-hiddenimports = ['google_service', 'patch_firmware'] + google_modules
+hiddenimports = ['google_service', 'patch_firmware', 'setuptools._distutils', 'setuptools._distutils.version'] + google_modules
 for package in ('esptool', 'webview', 'undetected_chromedriver', 'selenium'):
     d, b, h = collect_all(package)
     datas += d

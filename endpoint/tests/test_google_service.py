@@ -183,3 +183,33 @@ def test_rolling_flag_from_local_registry(service):
     assert service._is_rolling(registration, 'cid-1')
     registration.model = google_service.ROLLING_MODEL_NAME
     assert service._is_rolling(registration, 'other')
+
+
+def test_login_starts_the_interactive_flow_without_existing_secrets(service, monkeypatch):
+    """The first login must not require secrets (regression: it refused to open Chrome)."""
+    import json
+    import NovaApi.ListDevices.nbe_list_devices as nbe
+    import SpotApi.GetEidInfoForE2eeDevices.get_owner_key as gok
+    calls = []
+
+    def fake_device_list():
+        calls.append('device_list')
+        with open(service.secrets_file, 'w') as f:  # what the Chrome login and FCM registration store
+            json.dump({'aas_token': 'x', 'fcm_credentials': {'fcm': {}}, 'username': 'a@b.c'}, f)
+        return ''
+
+    monkeypatch.setattr(nbe, 'request_device_list', fake_device_list)
+    monkeypatch.setattr(gok, 'get_owner_key', lambda: calls.append('owner_key'))
+    monkeypatch.setattr(service, 'list_devices', lambda force=False: calls.append('list') or [])
+    assert not service.is_configured()
+    assert service.login() == []
+    assert calls == ['device_list', 'owner_key', 'list']
+
+
+def test_login_reports_an_incomplete_flow(service, monkeypatch):
+    import NovaApi.ListDevices.nbe_list_devices as nbe
+    import SpotApi.GetEidInfoForE2eeDevices.get_owner_key as gok
+    monkeypatch.setattr(nbe, 'request_device_list', lambda: '')
+    monkeypatch.setattr(gok, 'get_owner_key', lambda: None)
+    with pytest.raises(google_service.GoogleNotConfigured):
+        service.login()

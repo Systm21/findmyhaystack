@@ -131,6 +131,21 @@ class GoogleFindMyService:
                 'Google Find Hub is not set up. Run endpoint/google_setup.py and copy '
                 'google_secrets.json into the data folder of the endpoint.')
 
+    def login(self):
+        """
+        First, interactive login on a desktop computer (google_setup.py, FindMyHaystack Studio):
+        Chrome login, Firebase registration and the end-to-end keys (Android screen lock PIN).
+        Only works with prepare_environment(..., headless=False).
+        """
+        from NovaApi.ListDevices.nbe_list_devices import request_device_list
+        from SpotApi.GetEidInfoForE2eeDevices.get_owner_key import get_owner_key
+        request_device_list()  # Chrome login; registers with Firebase on the way (fcm_credentials)
+        get_owner_key()        # second Chrome window: screen lock PIN unlocks the end-to-end keys
+        if not self.is_configured():
+            raise GoogleNotConfigured('The Google login did not complete. Please try again.')
+        self._last_error = None
+        return self.list_devices(force=True)
+
     # ------------------------------------------------------------------ devices
 
     def list_devices(self, force=False):
