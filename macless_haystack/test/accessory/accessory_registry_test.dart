@@ -1,294 +1,516 @@
+import 'dart:async';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_settings_screens/flutter_settings_screens.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:macless_haystack/accessory/accessory_battery.dart';
 import 'package:macless_haystack/accessory/accessory_model.dart';
 import 'package:macless_haystack/accessory/accessory_registry.dart';
 import 'package:macless_haystack/findMy/models.dart';
 import 'package:macless_haystack/location/location_model.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:test/test.dart';
 
 import 'accessory_registry_test.mocks.dart';
 
-// class MockLocationModel extends Mock implements LocationModel {}
+/// Every report gets its own hash. The registry skips reports whose hash
+/// (last 10 characters) it has already seen, so hashes must not collide.
+int _hashCounter = 0;
 
-@GenerateMocks([LocationModel, FlutterSecureStorage])
-void main() {
-  var locationModel = MockLocationModel();
-  var registry = AccessoryRegistry();
-  Accessory accessory = Accessory(
-      id: '',
-      name: '',
-      hashedPublicKey: '',
+FindMyLocationReport appleReport(double lat, double lon, DateTime timestamp,
+    {AccessoryBatteryStatus? battery}) {
+  final report = FindMyLocationReport.withHash(
+      lat, lon, timestamp, 'apple-${(_hashCounter++).toString().padLeft(10, '0')}');
+  report.batteryStatus = battery;
+  return report;
+}
+
+FindMyLocationReport googleReport(double lat, double lon, DateTime timestamp) {
+  final report = FindMyLocationReport.withHash(lat, lon, timestamp,
+      'google-${(_hashCounter++).toString().padLeft(10, '0')}');
+  report.network = 'google';
+  return report;
+}
+
+DateTime at(int hour, [int minute = 0, int day = 1]) =>
+    DateTime(2024, 1, day, hour, minute);
+
+Accessory newAccessory(LocationModel locationModel,
+    {String hashedPublicKey = 'apple-key', String? googleId}) {
+  final accessory = Accessory(
+      id: 'accessory-1',
+      name: 'Tag',
+      hashedPublicKey: hashedPublicKey,
       datePublished: null,
       hashesWithTS: {},
       locationHistory: [],
       lastBatteryStatus: null,
-      additionalKeys: List.empty());
-  setUp(() {
-    when(locationModel.getAddress(any))
-        .thenAnswer((_) async => const Placemark());
-    registry.setStorage = MockFlutterSecureStorage();
-    accessory.locationModel = locationModel;
-    accessory.locationHistory.clear();
-    accessory.datePublished = null;
-  });
-
-  test('Add location history same location unsorted with no entries before',
-      () async {
-    List<FindMyLocationReport> reports = [];
-    // 8 o'clock
-    reports.add(FindMyLocationReport.withHash(
-        1,
-        2,
-        DateTime(2024, 1, 1, 8, 0, 0),
-        DateTime.now().microsecondsSinceEpoch.toString()));
-    //6 o'clock
-    reports.add(FindMyLocationReport.withHash(
-        1,
-        2,
-        DateTime(2024, 1, 1, 6, 0, 0),
-        DateTime.now().microsecondsSinceEpoch.toString()));
-    //10 o'clock
-    reports.add(FindMyLocationReport.withHash(
-        1,
-        2,
-        DateTime(2024, 1, 1, 10, 0, 0),
-        DateTime.now().microsecondsSinceEpoch.toString()));
-
-    await registry.fillLocationHistory(reports, accessory);
-    var latest = accessory.latestHistoryEntry();
-    expect(DateTime(2024, 1, 1, 10, 0, 0), latest);
-    expect(1, accessory.locationHistory.length);
-    expect(DateTime(2024, 1, 1, 10, 0, 0),
-        accessory.locationHistory.elementAt(0).end);
-    expect(DateTime(2024, 1, 1, 6, 0, 0),
-        accessory.locationHistory.elementAt(0).start);
-  });
-
-  test(
-      'Add location history different location unsorted with no entries before',
-      () async {
-    await fillDefaultLocations(registry, accessory);
-    var locationHistory = accessory.locationHistory;
-    expect(3, locationHistory.length);
-
-    var latest = accessory.datePublished;
-    var lastLocation = accessory.lastLocation;
-    var endOfFirstEntry = accessory.latestHistoryEntry();
-
-    expect(endOfFirstEntry, DateTime(2024, 1, 1, 9, 0, 0));
-    expect(latest, DateTime(2024, 1, 1, 12, 0, 0));
-    expect(lastLocation, const LatLng(1, 2));
-
-    expect(locationHistory.elementAt(0).start, DateTime(2024, 1, 1, 8, 0, 0));
-    expect(locationHistory.elementAt(0).end, DateTime(2024, 1, 1, 9, 0, 0));
-
-    expect(locationHistory.elementAt(1).start, DateTime(2024, 1, 1, 10, 0, 0));
-    expect(locationHistory.elementAt(1).end, DateTime(2024, 1, 1, 10, 0, 0));
-
-    expect(locationHistory.elementAt(2).start, DateTime(2024, 1, 1, 12, 0, 0));
-    expect(locationHistory.elementAt(2).end, DateTime(2024, 1, 1, 12, 0, 0));
-  });
-
-  test('Add same location entries twice should not change latest anything',
-      () async {
-    List<FindMyLocationReport> reports =
-        await fillDefaultLocations(registry, accessory);
-    reports.shuffle();
-    await registry.fillLocationHistory(reports, accessory);
-    var locationHistory = accessory.locationHistory;
-    expect(3, locationHistory.length);
-
-    var latest = accessory.datePublished;
-    var lastLocation = accessory.lastLocation;
-    var endOfFirstEntry = accessory.latestHistoryEntry();
-
-    expect(endOfFirstEntry, DateTime(2024, 1, 1, 9, 0, 0));
-    expect(latest, DateTime(2024, 1, 1, 12, 0, 0));
-    expect(lastLocation, const LatLng(1, 2));
-
-    expect(locationHistory.elementAt(0).start, DateTime(2024, 1, 1, 8, 0, 0));
-    expect(locationHistory.elementAt(0).end, DateTime(2024, 1, 1, 9, 0, 0));
-
-    expect(locationHistory.elementAt(1).start, DateTime(2024, 1, 1, 10, 0, 0));
-    expect(locationHistory.elementAt(1).end, DateTime(2024, 1, 1, 10, 0, 0));
-
-    expect(locationHistory.elementAt(2).start, DateTime(2024, 1, 1, 12, 0, 0));
-    expect(locationHistory.elementAt(2).end, DateTime(2024, 1, 1, 12, 0, 0));
-  });
-
-  test(
-      'Add same location at the end should expand and change latestLocationTimestamp',
-      () async {
-    List<FindMyLocationReport> reports =
-        await fillDefaultLocations(registry, accessory);
-    reports.clear();
-    reports.add(FindMyLocationReport.withHash(
-        1,
-        2,
-        DateTime(2024, 1, 2, 8, 0, 0),
-        DateTime.now().microsecondsSinceEpoch.toString()));
-    await registry.fillLocationHistory(reports, accessory);
-    var locationHistory = accessory.locationHistory;
-    expect(3, locationHistory.length);
-
-    var latest = accessory.datePublished;
-    var lastLocation = accessory.lastLocation;
-    var endOfFirstEntry = accessory.latestHistoryEntry();
-
-    expect(endOfFirstEntry, DateTime(2024, 1, 1, 9, 0, 0));
-    expect(latest, DateTime(2024, 1, 2, 8, 0, 0));
-    expect(lastLocation, const LatLng(1, 2));
-
-    expect(locationHistory.elementAt(2).start, DateTime(2024, 1, 1, 12, 0, 0));
-    expect(locationHistory.elementAt(2).end, DateTime(2024, 1, 2, 8, 0, 0));
-  });
-
-  test('Add same location in the middle should not change anything', () async {
-    List<FindMyLocationReport> reports =
-        await fillDefaultLocations(registry, accessory);
-    reports.clear();
-    reports.add(FindMyLocationReport.withHash(
-        1,
-        2,
-        DateTime(2024, 1, 1, 8, 30, 0),
-        DateTime.now().microsecondsSinceEpoch.toString()));
-    await registry.fillLocationHistory(reports, accessory);
-    var locationHistory = accessory.locationHistory;
-    expect(3, locationHistory.length);
-
-    var latest = accessory.datePublished;
-    var lastLocation = accessory.lastLocation;
-    var endOfFirstEntry = accessory.latestHistoryEntry();
-
-    expect(endOfFirstEntry, DateTime(2024, 1, 1, 9, 0, 0));
-    expect(latest, DateTime(2024, 1, 1, 12, 0, 0));
-    expect(lastLocation, const LatLng(1, 2));
-
-    expect(locationHistory.elementAt(2).start, DateTime(2024, 1, 1, 12, 0, 0));
-    expect(locationHistory.elementAt(2).end, DateTime(2024, 1, 1, 12, 0, 0));
-  });
-
-  test('Add other location in the middle should split entries', () async {
-    List<FindMyLocationReport> reports =
-        await fillDefaultLocations(registry, accessory);
-    reports.clear();
-    reports.add(FindMyLocationReport.withHash(
-        4,
-        5,
-        DateTime(2024, 1, 1, 8, 30, 0),
-        DateTime.now().microsecondsSinceEpoch.toString()));
-    await registry.fillLocationHistory(reports, accessory);
-    var locationHistory = accessory.getSortedLocationHistory();
-    expect(5, locationHistory.length);
-
-    var latest = accessory.datePublished;
-    var lastLocation = accessory.lastLocation;
-    var endOfFirstEntry = accessory.latestHistoryEntry();
-
-    expect(endOfFirstEntry, DateTime(2024, 1, 1, 8, 0, 0));
-    expect(latest, DateTime(2024, 1, 1, 12, 0, 0));
-    expect(lastLocation, const LatLng(1, 2));
-
-    expect(locationHistory.elementAt(1).start, DateTime(2024, 1, 1, 8, 30, 0));
-    expect(locationHistory.elementAt(1).end, DateTime(2024, 1, 1, 8, 30, 0));
-    expect(locationHistory.elementAt(2).start, DateTime(2024, 1, 1, 9, 0, 0));
-    expect(locationHistory.elementAt(2).end, DateTime(2024, 1, 1, 9, 0, 0));
-  });
-
-  test(
-      'Add location at time already exist will be skipped because of invalid data',
-      () async {
-    List<FindMyLocationReport> reports =
-        await fillDefaultLocations(registry, accessory);
-    reports.clear();
-    reports.add(FindMyLocationReport.withHash(
-        4,
-        5,
-        DateTime(2024, 1, 1, 8, 0, 0),
-        DateTime.now().microsecondsSinceEpoch.toString()));
-
-    reports.add(FindMyLocationReport.withHash(
-        4,
-        5,
-        DateTime(2024, 1, 1, 9, 0, 0),
-        DateTime.now().microsecondsSinceEpoch.toString()));
-    await registry.fillLocationHistory(reports, accessory);
-    var locationHistory = accessory.getSortedLocationHistory();
-    expect(3, locationHistory.length);
-
-    var latest = accessory.datePublished;
-    var lastLocation = accessory.lastLocation;
-    var endOfFirstEntry = accessory.latestHistoryEntry();
-
-    expect(endOfFirstEntry, DateTime(2024, 1, 1, 9, 0, 0));
-    expect(latest, DateTime(2024, 1, 1, 12, 0, 0));
-    expect(lastLocation, const LatLng(1, 2));
-    // Invalid locations added, but first location has not changed
-    expect(locationHistory.elementAt(0).location.latitude, 1);
-    expect(locationHistory.elementAt(0).location.longitude, 2);
-    expect(locationHistory.elementAt(0).start, DateTime(2024, 1, 1, 8, 0, 0));
-  });
-
-  test(
-      'Add other location at the end should create new entry and change latestLocationTimestamp',
-      () async {
-    List<FindMyLocationReport> reports =
-        await fillDefaultLocations(registry, accessory);
-    reports.clear();
-    reports.add(FindMyLocationReport.withHash(
-        1,
-        3,
-        DateTime(2024, 1, 2, 8, 0, 0),
-        DateTime.now().microsecondsSinceEpoch.toString()));
-    await registry.fillLocationHistory(reports, accessory);
-    var locationHistory = accessory.locationHistory;
-    expect(4, locationHistory.length);
-
-    var latest = accessory.datePublished;
-    var lastLocation = accessory.lastLocation;
-    var endOfFirstEntry = accessory.latestHistoryEntry();
-
-    expect(endOfFirstEntry, DateTime(2024, 1, 1, 9, 0, 0));
-    expect(latest, DateTime(2024, 1, 2, 8, 0, 0));
-    expect(lastLocation, const LatLng(1, 3));
-
-    expect(locationHistory.elementAt(3).start, DateTime(2024, 1, 2, 8, 0, 0));
-    expect(locationHistory.elementAt(3).end, DateTime(2024, 1, 2, 8, 0, 0));
-  });
+      additionalKeys: [],
+      googleId: googleId);
+  accessory.locationModel = locationModel;
+  return accessory;
 }
 
 ///
-/// Create default entries
-///  LAT  | Lon | start | end
-///  1       2     8 - 9
-///  2       2     10 - 10
-///  1       2     12 - 12
+/// Creates the default history (reports are passed in unsorted order):
+///  LAT  | LON | start | end
+///  1      2     8:00    9:00
+///  2      2     10:00   10:00
+///  1      2     12:00   12:00
 ///
 Future<List<FindMyLocationReport>> fillDefaultLocations(
     AccessoryRegistry registry, Accessory accessory) async {
-  List<FindMyLocationReport> reports = [];
-
-  // 8 o'clock 1st location
-  reports.add(FindMyLocationReport.withHash(1, 2, DateTime(2024, 1, 1, 8, 0, 0),
-      DateTime.now().microsecondsSinceEpoch.toString()));
-  //10 o'clock second location
-  reports.add(FindMyLocationReport.withHash(
-      2,
-      2,
-      DateTime(2024, 1, 1, 10, 0, 0),
-      DateTime.now().microsecondsSinceEpoch.toString()));
-  // 9 o'clock first location
-  reports.add(FindMyLocationReport.withHash(1, 2, DateTime(2024, 1, 1, 9, 0, 0),
-      DateTime.now().microsecondsSinceEpoch.toString()));
-  //12 o'clock 1st location
-  reports.add(FindMyLocationReport.withHash(
-      1,
-      2,
-      DateTime(2024, 1, 1, 12, 0, 0),
-      DateTime.now().microsecondsSinceEpoch.toString()));
+  final reports = [
+    appleReport(1, 2, at(8)),
+    appleReport(2, 2, at(10)),
+    appleReport(1, 2, at(9)),
+    appleReport(1, 2, at(12)),
+  ];
   await registry.fillLocationHistory(reports, accessory);
   return reports;
+}
+
+void expectEntry(Pair entry, double lat, double lon, DateTime start,
+    DateTime end) {
+  expect(entry.location, LatLng(lat, lon));
+  expect(entry.start, start);
+  expect(entry.end, end);
+}
+
+@GenerateMocks([LocationModel, FlutterSecureStorage])
+void main() {
+  late MockLocationModel locationModel;
+  late MockFlutterSecureStorage storage;
+  late AccessoryRegistry registry;
+  late Accessory accessory;
+
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    await Settings.init();
+  });
+
+  setUp(() {
+    locationModel = MockLocationModel();
+    when(locationModel.getAddress(any))
+        .thenAnswer((_) async => const Placemark());
+    storage = MockFlutterSecureStorage();
+    registry = AccessoryRegistry();
+    registry.setStorage = storage;
+    accessory = newAccessory(locationModel);
+  });
+
+  group('fillLocationHistory', () {
+    test('same location, unsorted, empty history: one merged entry',
+        () async {
+      await registry.fillLocationHistory([
+        appleReport(1, 2, at(8)),
+        appleReport(1, 2, at(6)),
+        appleReport(1, 2, at(10)),
+      ], accessory);
+
+      expect(accessory.locationHistory.length, 1);
+      expectEntry(accessory.locationHistory[0], 1, 2, at(6), at(10));
+      expect(accessory.latestHistoryEntry(), at(10));
+      expect(accessory.datePublished, at(10));
+      expect(accessory.lastLocation, const LatLng(1, 2));
+      expect(accessory.lastNetwork, 'apple');
+    });
+
+    test('different locations, unsorted, empty history: one entry per stay',
+        () async {
+      await fillDefaultLocations(registry, accessory);
+
+      final history = accessory.locationHistory;
+      expect(history.length, 3);
+      expectEntry(history[0], 1, 2, at(8), at(9));
+      expectEntry(history[1], 2, 2, at(10), at(10));
+      expectEntry(history[2], 1, 2, at(12), at(12));
+
+      // latestHistoryEntry is the end of the first stored entry
+      expect(accessory.latestHistoryEntry(), at(9));
+      expect(accessory.datePublished, at(12));
+      expect(accessory.lastLocation, const LatLng(1, 2));
+    });
+
+    test('the same reports a second time change nothing', () async {
+      final reports = await fillDefaultLocations(registry, accessory);
+      accessory.hasChangedFlag = false;
+
+      reports.shuffle();
+      await registry.fillLocationHistory(reports, accessory);
+
+      final history = accessory.locationHistory;
+      expect(history.length, 3);
+      expectEntry(history[0], 1, 2, at(8), at(9));
+      expectEntry(history[1], 2, 2, at(10), at(10));
+      expectEntry(history[2], 1, 2, at(12), at(12));
+      expect(accessory.datePublished, at(12));
+      expect(accessory.hasChangedFlag, isFalse);
+    });
+
+    test('a known hash is skipped even in a new report object', () async {
+      final first = appleReport(1, 2, at(8));
+      await registry.fillLocationHistory([first], accessory);
+
+      final sameHash =
+          FindMyLocationReport.withHash(5, 5, at(9), first.hash);
+      await registry.fillLocationHistory([sameHash], accessory);
+
+      expect(accessory.locationHistory.length, 1);
+      expectEntry(accessory.locationHistory[0], 1, 2, at(8), at(8));
+      expect(accessory.datePublished, at(8));
+    });
+
+    test('same location at the end extends the last entry', () async {
+      await fillDefaultLocations(registry, accessory);
+
+      await registry
+          .fillLocationHistory([appleReport(1, 2, at(8, 0, 2))], accessory);
+
+      final history = accessory.locationHistory;
+      expect(history.length, 3);
+      expectEntry(history[2], 1, 2, at(12), at(8, 0, 2));
+      expect(accessory.latestHistoryEntry(), at(9));
+      expect(accessory.datePublished, at(8, 0, 2));
+      expect(accessory.lastLocation, const LatLng(1, 2));
+    });
+
+    test('same location inside an entry changes nothing', () async {
+      await fillDefaultLocations(registry, accessory);
+
+      await registry
+          .fillLocationHistory([appleReport(1, 2, at(8, 30))], accessory);
+
+      final history = accessory.locationHistory;
+      expect(history.length, 3);
+      expectEntry(history[0], 1, 2, at(8), at(9));
+      expectEntry(history[2], 1, 2, at(12), at(12));
+      expect(accessory.datePublished, at(12));
+      expect(accessory.lastLocation, const LatLng(1, 2));
+    });
+
+    test('other location inside the first entry splits it', () async {
+      await fillDefaultLocations(registry, accessory);
+
+      await registry
+          .fillLocationHistory([appleReport(4, 5, at(8, 30))], accessory);
+
+      final history = accessory.getSortedLocationHistory();
+      expect(history.length, 5);
+      expectEntry(history[0], 1, 2, at(8), at(8));
+      expectEntry(history[1], 4, 5, at(8, 30), at(8, 30));
+      expectEntry(history[2], 1, 2, at(9), at(9));
+      expectEntry(history[3], 2, 2, at(10), at(10));
+      expectEntry(history[4], 1, 2, at(12), at(12));
+      // An older report does not move the last known location
+      expect(accessory.datePublished, at(12));
+      expect(accessory.lastLocation, const LatLng(1, 2));
+    });
+
+    test('other location inside a later entry splits that entry', () async {
+      await registry.fillLocationHistory([
+        appleReport(1, 2, at(8)),
+        appleReport(1, 2, at(9)),
+        appleReport(2, 2, at(10)),
+        appleReport(2, 2, at(11)),
+        appleReport(1, 2, at(12)),
+      ], accessory);
+      expect(accessory.locationHistory.length, 3);
+
+      await registry
+          .fillLocationHistory([appleReport(4, 5, at(10, 30))], accessory);
+
+      final history = accessory.getSortedLocationHistory();
+      expect(history.length, 5);
+      expectEntry(history[0], 1, 2, at(8), at(9));
+      expectEntry(history[1], 2, 2, at(10), at(10));
+      expectEntry(history[2], 4, 5, at(10, 30), at(10, 30));
+      expectEntry(history[3], 2, 2, at(11), at(11));
+      expectEntry(history[4], 1, 2, at(12), at(12));
+    });
+
+    test('other location at the exact time of an entry is skipped', () async {
+      await fillDefaultLocations(registry, accessory);
+
+      await registry.fillLocationHistory([
+        appleReport(4, 5, at(8)),
+        appleReport(4, 5, at(9)),
+      ], accessory);
+
+      final history = accessory.getSortedLocationHistory();
+      expect(history.length, 3);
+      expectEntry(history[0], 1, 2, at(8), at(9));
+      expect(accessory.datePublished, at(12));
+      expect(accessory.lastLocation, const LatLng(1, 2));
+    });
+
+    test('other location at the end adds an entry and moves the last location',
+        () async {
+      await fillDefaultLocations(registry, accessory);
+
+      await registry
+          .fillLocationHistory([appleReport(1, 3, at(8, 0, 2))], accessory);
+
+      final history = accessory.locationHistory;
+      expect(history.length, 4);
+      expectEntry(history[3], 1, 3, at(8, 0, 2), at(8, 0, 2));
+      expect(accessory.latestHistoryEntry(), at(9));
+      expect(accessory.datePublished, at(8, 0, 2));
+      expect(accessory.lastLocation, const LatLng(1, 3));
+    });
+
+    test('reports with coordinates out of range are not added to the history',
+        () async {
+      await registry.fillLocationHistory([
+        appleReport(95, 2, at(9)),
+        appleReport(1, 200, at(10)),
+        appleReport(1, 2, at(12)),
+      ], accessory);
+
+      expect(accessory.locationHistory.length, 1);
+      expectEntry(accessory.locationHistory[0], 1, 2, at(12), at(12));
+    });
+  });
+
+  group('fillLocationHistory with Apple and Google reports', () {
+    test('a newer Google report wins over an older Apple report', () async {
+      await registry.fillLocationHistory([
+        googleReport(3, 4, at(11)),
+        appleReport(1, 2, at(10)),
+      ], accessory);
+
+      expect(accessory.datePublished, at(11));
+      expect(accessory.lastLocation, const LatLng(3, 4));
+      expect(accessory.lastNetwork, 'google');
+    });
+
+    test('a newer Apple report wins over an older Google report', () async {
+      await registry.fillLocationHistory([
+        appleReport(1, 2, at(12), battery: AccessoryBatteryStatus.medium),
+        googleReport(3, 4, at(11)),
+      ], accessory);
+
+      expect(accessory.datePublished, at(12));
+      expect(accessory.lastLocation, const LatLng(1, 2));
+      expect(accessory.lastNetwork, 'apple');
+      expect(accessory.lastBatteryStatus, AccessoryBatteryStatus.medium);
+    });
+
+    test('a Google report keeps the battery status of earlier Apple reports',
+        () async {
+      await registry.fillLocationHistory(
+          [appleReport(1, 2, at(10), battery: AccessoryBatteryStatus.low)],
+          accessory);
+
+      await registry
+          .fillLocationHistory([googleReport(3, 4, at(11))], accessory);
+
+      expect(accessory.lastNetwork, 'google');
+      expect(accessory.lastBatteryStatus, AccessoryBatteryStatus.low);
+    });
+
+    test('an older report of the other network does not move the location',
+        () async {
+      await registry
+          .fillLocationHistory([appleReport(1, 2, at(12))], accessory);
+
+      await registry
+          .fillLocationHistory([googleReport(3, 4, at(11))], accessory);
+
+      expect(accessory.datePublished, at(12));
+      expect(accessory.lastLocation, const LatLng(1, 2));
+      expect(accessory.lastNetwork, 'apple');
+    });
+
+    test('both networks feed one history', () async {
+      await registry.fillLocationHistory([
+        appleReport(1, 2, at(8)),
+        googleReport(1.0005, 2.0005, at(9)),
+        appleReport(1, 2, at(10)),
+        googleReport(3, 4, at(11)),
+      ], accessory);
+
+      final history = accessory.locationHistory;
+      expect(history.length, 2);
+      // Locations closer than 0.001° are the same stay, whichever network saw them
+      expectEntry(history[0], 1, 2, at(8), at(10));
+      expectEntry(history[1], 3, 4, at(11), at(11));
+    });
+  });
+
+  group('loadLocationReports', () {
+    late Map<String, List<FindMyLocationReport>> appleReports;
+    late Map<String, List<FindMyLocationReport>> googleReports;
+    late List<String> fetchedApple;
+    late List<List<String>> fetchedGoogle;
+    late Completer<void> historyStored;
+
+    /// Runs a refresh and waits until the history is stored as well:
+    /// loadLocationReports returns before the location history (and, for an
+    /// accessory without a known location, the last location) is filled in.
+    Future<int> refresh(List<Accessory> accessories) async {
+      final count = await registry.loadLocationReports(accessories);
+      await historyStored.future.timeout(const Duration(seconds: 10));
+      return count;
+    }
+
+    setUp(() {
+      historyStored = Completer<void>();
+      when(storage.write(key: anyNamed('key'), value: anyNamed('value')))
+          .thenAnswer((invocation) async {
+        if (invocation.namedArguments[#key] == historyStorageKey &&
+            !historyStored.isCompleted) {
+          historyStored.complete();
+        }
+      });
+      appleReports = {};
+      googleReports = {};
+      fetchedApple = [];
+      fetchedGoogle = [];
+      registry.appleReportsFetcher = (accessory, url) async {
+        fetchedApple.add(accessory.hashedPublicKey);
+        return appleReports[accessory.hashedPublicKey] ?? [];
+      };
+      registry.googleReportsFetcher = (ids, days) async {
+        fetchedGoogle.add(ids);
+        return {for (final id in ids) id: googleReports[id] ?? []};
+      };
+    });
+
+    test('newest report of both networks wins (Google newer)', () async {
+      final tag = newAccessory(locationModel, googleId: 'g1');
+      tag.datePublished = at(7);
+      appleReports['apple-key'] = [
+        appleReport(1, 2, at(8)),
+        appleReport(1, 2, at(10), battery: AccessoryBatteryStatus.ok),
+      ];
+      googleReports['g1'] = [googleReport(3, 4, at(11)), googleReport(3, 4, at(9))];
+
+      final count = await refresh([tag]);
+
+      expect(count, 4);
+      expect(fetchedApple, ['apple-key']);
+      expect(fetchedGoogle, [
+        ['g1']
+      ]);
+      expect(tag.datePublished, at(11));
+      expect(tag.lastLocation, const LatLng(3, 4));
+      expect(tag.lastNetwork, 'google');
+      expect(tag.hasChangedFlag, isTrue);
+      expect(registry.lastWarnings, isEmpty);
+      expect(tag.locationHistory.length, 4);
+    });
+
+    test('newest report of both networks wins (Apple newer)', () async {
+      final tag = newAccessory(locationModel, googleId: 'g1');
+      tag.datePublished = at(7);
+      appleReports['apple-key'] = [
+        appleReport(1, 2, at(12), battery: AccessoryBatteryStatus.ok),
+      ];
+      googleReports['g1'] = [googleReport(3, 4, at(11))];
+
+      await refresh([tag]);
+
+      expect(tag.datePublished, at(12));
+      expect(tag.lastLocation, const LatLng(1, 2));
+      expect(tag.lastNetwork, 'apple');
+      expect(tag.lastBatteryStatus, AccessoryBatteryStatus.ok);
+    });
+
+    test('newest report wins also without a known location before', () async {
+      final tag = newAccessory(locationModel, googleId: 'g1');
+      appleReports['apple-key'] = [appleReport(1, 2, at(10))];
+      googleReports['g1'] = [googleReport(3, 4, at(11))];
+
+      await refresh([tag]);
+
+      expect(tag.datePublished, at(11));
+      expect(tag.lastLocation, const LatLng(3, 4));
+      expect(tag.lastNetwork, 'google');
+    });
+
+    test('reports older than the known location do not move it', () async {
+      final tag = newAccessory(locationModel, googleId: 'g1');
+      tag.datePublished = at(12);
+      tag.lastLocation = const LatLng(5, 5);
+      tag.lastNetwork = 'apple';
+      appleReports['apple-key'] = [appleReport(1, 2, at(10))];
+      googleReports['g1'] = [googleReport(3, 4, at(11))];
+
+      await refresh([tag]);
+
+      expect(tag.datePublished, at(12));
+      expect(tag.lastLocation, const LatLng(5, 5));
+      expect(tag.lastNetwork, 'apple');
+      expect(tag.hasChangedFlag, isFalse);
+    });
+
+    test('Google-only accessories are not fetched from Apple', () async {
+      final tag =
+          newAccessory(locationModel, hashedPublicKey: '', googleId: 'g1');
+      googleReports['g1'] = [googleReport(3, 4, at(11))];
+
+      final count = await refresh([tag]);
+
+      expect(count, 1);
+      expect(fetchedApple, isEmpty);
+      expect(tag.lastNetwork, 'google');
+      expect(tag.lastLocation, const LatLng(3, 4));
+    });
+
+    test('Apple-only accessories are not fetched from Google', () async {
+      final tag = newAccessory(locationModel);
+      appleReports['apple-key'] = [appleReport(1, 2, at(10))];
+
+      await refresh([tag]);
+
+      expect(fetchedGoogle, isEmpty);
+      expect(tag.lastNetwork, 'apple');
+    });
+
+    test('reports go to the accessory they belong to', () async {
+      final appleTag = newAccessory(locationModel, hashedPublicKey: 'a1');
+      final googleTag =
+          newAccessory(locationModel, hashedPublicKey: '', googleId: 'g2');
+      appleReports['a1'] = [appleReport(1, 2, at(10))];
+      googleReports['g2'] = [googleReport(3, 4, at(11))];
+
+      await refresh([appleTag, googleTag]);
+
+      expect(appleTag.lastLocation, const LatLng(1, 2));
+      expect(appleTag.lastNetwork, 'apple');
+      expect(googleTag.lastLocation, const LatLng(3, 4));
+      expect(googleTag.lastNetwork, 'google');
+    });
+
+    test('a failing network is a warning when the other one delivers',
+        () async {
+      final tag = newAccessory(locationModel, googleId: 'g1');
+      appleReports['apple-key'] = [appleReport(1, 2, at(10))];
+      registry.googleReportsFetcher =
+          (ids, days) => Future.error(Exception('endpoint down'));
+
+      await refresh([tag]);
+
+      expect(registry.lastWarnings.length, 1);
+      expect(registry.lastWarnings.single, startsWith('Google Find Hub:'));
+      expect(tag.lastNetwork, 'apple');
+      expect(tag.lastLocation, const LatLng(1, 2));
+    });
+
+    test('fails when every network fails and nothing was delivered',
+        () async {
+      final tag = newAccessory(locationModel, googleId: 'g1');
+      registry.appleReportsFetcher =
+          (accessory, url) => Future.error(Exception('apple down'));
+      registry.googleReportsFetcher =
+          (ids, days) => Future.error(Exception('google down'));
+
+      await expectLater(registry.loadLocationReports([tag]),
+          throwsA(isA<Exception>()));
+    });
+  });
 }

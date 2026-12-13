@@ -23,6 +23,17 @@ class AccessoryRegistry extends ChangeNotifier {
   /// Problems of the last refresh that did not stop it (e.g. one network failed).
   List<String> lastWarnings = [];
 
+  /// Fetches the Apple Find My reports of one accessory. Replaceable in tests.
+  @visibleForTesting
+  Future<List<FindMyLocationReport>> Function(Accessory accessory, String? url)
+      appleReportsFetcher = _fetchAppleReports;
+
+  /// Fetches the Google Find Hub reports of the given trackers for the last
+  /// [days] days. Replaceable in tests.
+  @visibleForTesting
+  Future<Map<String, List<FindMyLocationReport>>> Function(
+      List<String> ids, int days) googleReportsFetcher = GoogleFindHub.reports;
+
   var logger = Logger(
     printer: PrettyPrinter(methodCount: 0),
   );
@@ -99,7 +110,7 @@ class AccessoryRegistry extends ChangeNotifier {
     final Future<Map<String, List<FindMyLocationReport>>> googleRequest =
         googleIds.isEmpty
             ? Future.value(<String, List<FindMyLocationReport>>{})
-            : GoogleFindHub.reports(googleIds, days).catchError((Object e) {
+            : googleReportsFetcher(googleIds, days).catchError((Object e) {
                 logger.e('Google Find Hub request failed', error: e);
                 warnings.add('Google Find Hub: $e');
                 return <String, List<FindMyLocationReport>>{};
@@ -114,20 +125,8 @@ class AccessoryRegistry extends ChangeNotifier {
         continue;
       }
 
-      var keyPair =
-          await FindMyController.getKeyPair(accessory.hashedPublicKey);
-
-      List<FindMyKeyPair> hashedPublicKeys =
-          await Stream.fromIterable(accessory.additionalKeys)
-              .asyncMap((hashedPublicKey) =>
-                  FindMyController.getKeyPair(hashedPublicKey))
-              .toList();
-
-      hashedPublicKeys.add(keyPair);
-
-      var locationRequest = FindMyController.computeResults(
-              hashedPublicKeys, url)
-          .catchError((Object e) {
+      var locationRequest =
+          appleReportsFetcher(accessory, url).catchError((Object e) {
         logger.e('Apple Find My request failed', error: e);
         if (!warnings.any((w) => w.startsWith('Apple'))) {
           warnings.add('Apple Find My: $e');
@@ -195,6 +194,20 @@ class AccessoryRegistry extends ChangeNotifier {
     initialLoadFinished = true;
     notifyListeners();
     return Future.value(out);
+  }
+
+  static Future<List<FindMyLocationReport>> _fetchAppleReports(
+      Accessory accessory, String? url) async {
+    var keyPair = await FindMyController.getKeyPair(accessory.hashedPublicKey);
+
+    List<FindMyKeyPair> keyPairs =
+        await Stream.fromIterable(accessory.additionalKeys)
+            .asyncMap((hashedPublicKey) =>
+                FindMyController.getKeyPair(hashedPublicKey))
+            .toList();
+
+    keyPairs.add(keyPair);
+    return FindMyController.computeResults(keyPairs, url);
   }
 
   Future<void> _storeHistory(
