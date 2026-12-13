@@ -19,12 +19,12 @@ component_h = 3.0;      // free height for parts on the component side (chip, cr
 rim = 1.6;              // width of the component-free edge the board rests on
 
 /* [Pogo pins] */
-pin_hole = 1.10;        // P75 pins: 1.02 mm barrel -> 1.10 mm hole (P50: 0.70 / 0.75)
+pin_hole = 1.30;        // P75 pins: 1.02 mm barrel -> 1.30 mm hole (tested; P50: ~0.95)
 
 /* [Fit] */
 notch_clearance = 0.25; // posts are this much smaller than the notches (radius)
 seat_clearance = 0.3;   // gap around the board in the seat (radius)
-ring_clearance = 0.3;   // gap between posts and ring holes (radius)
+ring_clearance = 0.6;   // gap between posts and ring holes (radius)
 
 /* [Base] */
 base_d = 54;
@@ -34,6 +34,7 @@ post_h = 9;             // posts above the board seat
 $fn = 96;
 
 R = pcb_d / 2;
+ring_d = base_d;        // outer diameter of the ring
 
 // Features of the board, normalised to its radius, seen from the COMPONENT side (as in the drawing),
 // x to the right, y up (antenna at the top).
@@ -47,6 +48,7 @@ pins = [
 notch_r = 0.163;        // notch radius / R
 notch_dist = 1.020;     // distance of the notch centre from the board centre / R
 notch_angles = [150, 30, -90];
+notch_shift = -1.0;     // mm, moves the notch centres (and posts) toward the board centre (tested)
 
 // The board lies upside down in the jig: mirror x
 function jig_xy(p) = [-p[0] * R, p[1] * R];
@@ -57,12 +59,12 @@ module board_outline(extra = 0) {
     difference() {
         circle(r = R + extra);
         for (a = notch_angles)
-            translate(notch_dist * R * [cos(180 - a), sin(180 - a)]) circle(r = notch_r * R - extra);
+            translate((notch_dist * R + notch_shift) * [cos(180 - a), sin(180 - a)]) circle(r = notch_r * R - extra);
     }
 }
 
 module post_positions() {
-    for (a = notch_angles) translate(notch_dist * R * [cos(180 - a), sin(180 - a)]) children();
+    for (a = notch_angles) translate((notch_dist * R + notch_shift) * [cos(180 - a), sin(180 - a)]) children();
 }
 
 module base() {
@@ -76,7 +78,10 @@ module base() {
         // seat for the board (shallow, so the posts do the locating)
         translate([0, 0, seat_z]) linear_extrude(post_h + 1) board_outline(seat_clearance);
         // pocket for the components, the board rests on its rim
-        translate([0, 0, cavity_h + plate_t]) cylinder(r = R - rim, h = component_h + 0.001);
+        translate([0, 0, cavity_h + plate_t]) difference() {
+            cylinder(r = R - rim, h = component_h + 0.001);
+            post_positions() cylinder(r = notch_r * R - notch_clearance, h = component_h + 1);   // keep the posts solid
+        }
         // cavity for pin tails and wires, open to the back
         translate([0, 0, -1]) cylinder(r = R - 2, h = cavity_h + 1);
         translate([-8, -base_d, -1]) cube([16, base_d, cavity_h * 0.7 + 1]);
@@ -96,12 +101,12 @@ module base() {
 module ring() {
     ring_h = 4;
     difference() {
-        cylinder(d = base_d - 6, h = ring_h);
+        cylinder(d = ring_d, h = ring_h);
         translate([0, 0, -1]) cylinder(r = R - rim - 1.5, h = ring_h + 2);   // room for the battery holder
         post_positions() translate([0, 0, -1]) cylinder(r = notch_r * R - notch_clearance + ring_clearance, h = ring_h + 2);
     }
     // grip tabs
-    for (a = [0, 180]) rotate(a) translate([(base_d - 6) / 2 - 2, -5, 0]) cube([7, 10, ring_h]);
+    for (a = [0, 180]) rotate(a) translate([ring_d / 2 - 2, -5, 0]) cube([7, 10, ring_h]);
 }
 
 if (part == "base") base();

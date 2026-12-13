@@ -23,7 +23,9 @@ openscad -D "part=\"ring\"" -o yj15044_jig_ring.stl yj15044_jig.scad
 ```
 
 Other parameters: `pcb_t` (board thickness), `component_h` (free height under the board), `pin_hole`
-(1.10 mm for P75 pins, ~0.75 mm for P50), clearances for the posts and the seat.
+(1.30 mm for P75 pins, tested; ~0.95 mm for P50), `notch_shift` (moves the posts toward the centre; -1.0 mm
+fits a real board better than the drawing), `ring_clearance` (0.6 mm play between posts and ring) and the
+clearances for the posts and the seat.
 
 ## Parts
 
@@ -33,7 +35,7 @@ Other parameters: `pcb_t` (board thickness), `component_h` (free height under th
 
 ## Build
 
-1. Print base and ring (PLA, 0.2 mm layers, no supports). Clean the pin holes with a 1.0–1.1 mm drill if needed.
+1. Print base and ring (PLA, 0.2 mm layers, no supports). Clean the pin holes with a 1.3 mm drill if needed.
 2. Push the pins in from the top until their tips stand about **1.5 mm above the board seat**.
    Fix them with superglue from below.
 3. Solder the wires to the pin tails (labels on the underside: CLK, DIO, GND, 3V3) and connect them to the ST-Link:
