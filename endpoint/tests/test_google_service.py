@@ -195,7 +195,7 @@ def test_login_starts_the_interactive_flow_without_existing_secrets(service, mon
     def fake_device_list():
         calls.append('device_list')
         with open(service.secrets_file, 'w') as f:  # what the Chrome login and FCM registration store
-            json.dump({'aas_token': 'x', 'fcm_credentials': {'fcm': {}}, 'username': 'a@b.c'}, f)
+            json.dump({'aas_token': 'x', 'fcm_credentials': {'fcm': {}}, 'owner_key': '00', 'username': 'a@b.c'}, f)
         return ''
 
     monkeypatch.setattr(nbe, 'request_device_list', fake_device_list)
@@ -213,3 +213,11 @@ def test_login_reports_an_incomplete_flow(service, monkeypatch):
     monkeypatch.setattr(gok, 'get_owner_key', lambda: None)
     with pytest.raises(google_service.GoogleNotConfigured):
         service.login()
+
+
+def test_half_finished_login_is_not_configured(service):
+    """Login without the PIN step (no owner key) must not count as signed in."""
+    import json
+    with open(service.secrets_file, 'w') as f:
+        json.dump({'aas_token': 'x', 'fcm_credentials': {'fcm': {}}, 'username': 'a@b.c'}, f)
+    assert not service.is_configured()

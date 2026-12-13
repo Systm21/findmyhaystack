@@ -104,12 +104,13 @@ class GoogleFindMyService:
     # ------------------------------------------------------------------ status
 
     def is_configured(self):
+        """Complete login: account token, push registration and the end-to-end owner key (PIN step)."""
         if not os.path.isfile(self.secrets_file):
             return False
         try:
             with open(self.secrets_file, 'r') as f:
                 data = json.load(f)
-            return bool(data.get('aas_token')) and bool(data.get('fcm_credentials'))
+            return all(data.get(key) for key in ('aas_token', 'fcm_credentials', 'owner_key'))
         except (OSError, ValueError):
             return False
 
