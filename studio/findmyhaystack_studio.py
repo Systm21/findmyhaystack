@@ -24,6 +24,16 @@ except ImportError:
     sys.modules['distutils'] = _distutils
     sys.modules['distutils.version'] = _distutils.version
 
+# The windowed app has no console. Code that still asks for 'Enter' must not fail with "lost sys.stdin".
+if sys.stdin is None:
+    import builtins
+
+    def _no_console_input(prompt=''):
+        print(prompt)
+        return ''
+
+    builtins.input = _no_console_input
+
 # Modules the Google login and flashing need at runtime; --selftest checks that they load
 RUNTIME_MODULES = ['undetected_chromedriver', 'selenium.webdriver', 'chrome_driver', 'Auth.auth_flow',
                    'KeyBackup.shared_key_flow', 'NovaApi.ListDevices.nbe_list_devices',
@@ -71,6 +81,11 @@ def _check_imports():
             results[name] = 'ok'
         except Exception as e:
             results[name] = f'{e.__class__.__name__}: {e}'
+    try:
+        input('[selftest] console prompt')  # must not fail without a console ("lost sys.stdin")
+        results['console prompt'] = 'ok'
+    except BaseException as e:
+        results['console prompt'] = f'{e.__class__.__name__}: {e}'
     return results
 
 
