@@ -11,7 +11,17 @@ rootProject.layout.buildDirectory.value(newBuildDir)
 subprojects {
     project.layout.buildDirectory.value(newBuildDir.dir(project.name))
 }
+// Some plugins (e.g. maps_launcher) still compile against an old SDK, which
+// current AndroidX libraries reject. Raise compileSdk for all of them.
 subprojects {
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin("com.android.application") ||
+                project.plugins.hasPlugin("com.android.library")) {
+            project.android {
+                compileSdk = 36
+            }
+        }
+    }
     project.evaluationDependsOn(':app')
 }
 
