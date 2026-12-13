@@ -1,4 +1,4 @@
-package de.dchristl.headlesshaystack
+package de.supaeasy.findmyhaystack
 
 import android.os.Build
 import android.os.Bundle

@@ -17,7 +17,8 @@
 #include "app_timer.h"
 #include "battery.h"
 
-#define ADVERTISING_INTERVAL 2000            // advertising interval in milliseconds
+#define ADVERTISING_INTERVAL 5000            // advertising interval in milliseconds (one network)
+#define ADVERTISING_INTERVAL_DUAL 2000       // shorter interval while alternating, so each network gets several packets per window
 #define NETWORK_SWITCH_INTERVAL_SECONDS 10   // how long each network is advertised before switching
 #define IDLE_TICK_INTERVAL_SECONDS 60        // timer period if only one network is used
 #define KEY_CHANGE_INTERVAL_MINUTES 30       // how often to rotate to the next Apple key
@@ -105,7 +106,7 @@ static void advertise_current_network(void)
         setAdvertisementData(apple_adv, apple_adv_len);
     }
 
-    startAdvertisement(ADVERTISING_INTERVAL);
+    startAdvertisement((apple_enabled && google_enabled) ? ADVERTISING_INTERVAL_DUAL : ADVERTISING_INTERVAL);
 }
 
 static void tick_handler(void *p_context)

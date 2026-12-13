@@ -1,11 +1,11 @@
 {
-    "name": "Macless Haystack",
-    "short_name": "Haystack",
+    "name": "FindMyHaystack",
+    "short_name": "FindMyHaystack",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "Macless Haystack.",
+    "background_color": "#0A84FF",
+    "theme_color": "#0A84FF",
+    "description": "Apple Find My and Google Find Hub for DIY tags.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

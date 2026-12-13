@@ -5,189 +5,137 @@ import 'package:macless_haystack/accessory/accessory_icon.dart';
 import 'package:macless_haystack/accessory/accessory_model.dart';
 import 'package:macless_haystack/accessory/accessory_registry.dart';
 import 'package:macless_haystack/location/location_model.dart';
+import 'package:macless_haystack/theme/app_theme.dart';
 import 'package:provider/provider.dart';
 
-class AccessoryMap extends StatefulWidget {
-  final MapController? mapController;
+const _darkMapMatrix = <double>[
+  // invert + 180° hue rotation (keeps water blue, parks green), dimmed to 85 %
+  0.488, -1.216, -0.122, 0, 217,
+  -0.362, -0.366, -0.122, 0, 217,
+  -0.362, -1.216, 0.728, 0, 217,
+  0, 0, 0, 1, 0,
+];
 
-  /// Displays a map with all accessories at their latest position.
-  const AccessoryMap({
-    super.key,
-    this.mapController,
-  });
+/// OpenStreetMap tiles, darkened in dark mode.
+class AppTileLayer extends StatelessWidget {
+  const AppTileLayer({super.key});
 
   @override
-  State<StatefulWidget> createState() {
-    return _AccessoryMapState();
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return TileLayer(
+      tileProvider: NetworkTileProvider(),
+      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      userAgentPackageName: 'de.supaeasy.findmyhaystack',
+      tileBuilder: isDark
+          ? (context, child, tile) => ColorFiltered(
+                colorFilter: const ColorFilter.matrix(_darkMapMatrix),
+                child: child,
+              )
+          : null,
+    );
   }
 }
 
-class _AccessoryMapState extends State<AccessoryMap> {
-  late MapController _mapController;
-  void Function()? cancelLocationUpdates;
-  void Function()? cancelAccessoryUpdates;
+const mapInteraction = InteractionOptions(
+    enableMultiFingerGestureRace: true,
+    flags: InteractiveFlag.pinchZoom |
+        InteractiveFlag.drag |
+        InteractiveFlag.doubleTapZoom |
+        InteractiveFlag.scrollWheelZoom |
+        InteractiveFlag.flingAnimation |
+        InteractiveFlag.pinchMove);
 
-  @override
-  void initState() {
-    super.initState();
-    _mapController = widget.mapController ?? MapController();
+/// The blue dot of the user's own position.
+Marker hereMarker(LatLng here) => Marker(
+      width: 22,
+      height: 22,
+      point: here,
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppColors.accent,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 3),
+          boxShadow: [
+            BoxShadow(
+                color: AppColors.accent.withValues(alpha: 0.35),
+                blurRadius: 10,
+                spreadRadius: 4),
+          ],
+        ),
+      ),
+    );
 
-    var accessoryRegistry =
-        Provider.of<AccessoryRegistry>(context, listen: false);
-    var locationModel = Provider.of<LocationModel>(context, listen: false);
+class AccessoryMap extends StatelessWidget {
+  final MapController mapController;
+  final Accessory? selected;
+  final ValueChanged<Accessory>? onAccessoryTap;
+  final VoidCallback? onMapTap;
+  final VoidCallback? onMapReady;
 
-    // Resize map to fit all accessories at initial location
-    fitToContent(accessoryRegistry.accessories, locationModel.here);
-
-    // Fit map if first location is known
-    void listener() {
-      // Only use the first location, cancel further updates
-      cancelLocationUpdates?.call();
-      fitToContent(accessoryRegistry.accessories, locationModel.here);
-    }
-
-    locationModel.addListener(listener);
-    cancelLocationUpdates = () => locationModel.removeListener(listener);
-
-    // Fit map if accessories change?
-  }
-
-  @override
-  void dispose() {
-    super.dispose();
-
-    cancelLocationUpdates?.call();
-    cancelAccessoryUpdates?.call();
-  }
-
-  void fitToContent(List<Accessory> accessories, LatLng? hereLocation) async {
-    // Delay to prevent race conditions
-    await Future.delayed(const Duration(milliseconds: 500));
-
-    List<LatLng> points = [];
-    if (hereLocation != null) {
-      _mapController
-        ..move(hereLocation, _mapController.camera.zoom)
-        ..move(
-            _mapController.camera.center, _mapController.camera.zoom + 0.00001);
-      points = [hereLocation];
-    }
-
-    List<LatLng> accessoryPoints = accessories
-        .where((accessory) => accessory.isActive)
-        .where((accessory) => accessory.lastLocation != null)
-        .map((accessory) => accessory.lastLocation!)
-        .toList();
-    if (accessoryPoints.isNotEmpty) {
-      _mapController.fitCamera(CameraFit.bounds(
-          bounds: LatLngBounds.fromPoints([...points, ...accessoryPoints])));
-    }
-  }
+  /// Displays a map with all active accessories at their latest position.
+  const AccessoryMap({
+    super.key,
+    required this.mapController,
+    this.selected,
+    this.onAccessoryTap,
+    this.onMapTap,
+    this.onMapReady,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Consumer2<AccessoryRegistry, LocationModel>(builder:
         (BuildContext context, AccessoryRegistry accessoryRegistry,
             LocationModel locationModel, Widget? child) {
-      // Zoom map to fit all accessories on first accessory update
-      var accessories = accessoryRegistry.accessories;
-      fitToContent(accessories, locationModel.here);
+      final visible = accessoryRegistry.accessories
+          .where((a) => a.isActive && a.lastLocation != null)
+          .toList();
+      // Draw the selected accessory last so it is on top
+      if (selected != null && visible.remove(selected)) visible.add(selected!);
 
       return FlutterMap(
-        mapController: _mapController,
+        mapController: mapController,
         options: MapOptions(
-            initialCenter: locationModel.here ?? const LatLng(51.1657, 10.4515),
-            maxZoom: 18.0,
-            minZoom: 2.0,
-            initialZoom: 13.0,
-            backgroundColor: Theme.of(context).colorScheme.surface,
-            interactionOptions: const InteractionOptions(
-                enableMultiFingerGestureRace: true,
-                flags: InteractiveFlag.pinchZoom |
-                    InteractiveFlag.drag |
-                    InteractiveFlag.doubleTapZoom |
-                    InteractiveFlag.scrollWheelZoom |
-                    InteractiveFlag.flingAnimation |
-                    InteractiveFlag.pinchMove |
-                    InteractiveFlag.pinchZoom)),
+          initialCenter: locationModel.here ?? const LatLng(47.3769, 8.5417),
+          maxZoom: 18.0,
+          minZoom: 2.0,
+          initialZoom: 13.0,
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          interactionOptions: mapInteraction,
+          onTap: (_, __) => onMapTap?.call(),
+          onMapReady: onMapReady,
+        ),
         children: [
-          TileLayer(
-            tileProvider: NetworkTileProvider(),
-            tileBuilder: (context, child, tile) {
-              var isDark = (Theme.of(context).brightness == Brightness.dark);
-              return isDark
-                  ? ColorFiltered(
-                      colorFilter: const ColorFilter.matrix([
-                        -1,
-                        0,
-                        0,
-                        0,
-                        255,
-                        0,
-                        -1,
-                        0,
-                        0,
-                        255,
-                        0,
-                        0,
-                        -1,
-                        0,
-                        255,
-                        0,
-                        0,
-                        0,
-                        1,
-                        0,
-                      ]),
-                      child: child,
-                    )
-                  : child;
-            },
-            urlTemplate: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-            userAgentPackageName: 'de.dchristl.headlesshaystack',
-          ),
+          const AppTileLayer(),
+          if (locationModel.here != null)
+            MarkerLayer(markers: [hereMarker(locationModel.here!)]),
           MarkerLayer(
-            markers: [
-              ...accessories
-                  .where((accessory) => accessory.isActive)
-                  .where((accessory) => accessory.lastLocation != null)
-                  .map((accessory) => Marker(
-                        rotate: true,
-                        width: 50,
-                        height: 50,
-                        point: accessory.lastLocation!,
-                        child: AccessoryIcon(
-                            icon: accessory.icon, color: accessory.color),
-                      )),
-            ],
-          ),
-          MarkerLayer(markers: [
-            if (locationModel.here != null)
-              Marker(
-                width: 25.0,
-                height: 25.0,
-                point: locationModel.here!,
-                child: Stack(
-                  children: [
-                    Container(
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surface,
-                        shape: BoxShape.circle,
-                      ),
+            markers: visible.map((accessory) {
+              final isSelected = accessory == selected;
+              final size = isSelected ? 26.0 : 20.0;
+              return Marker(
+                width: 64,
+                height: 64,
+                point: accessory.lastLocation!,
+                child: GestureDetector(
+                  onTap: () => onAccessoryTap?.call(accessory),
+                  child: Center(
+                    child: AccessoryIcon(
+                      icon: accessory.icon,
+                      color: accessory.color,
+                      size: size,
+                      onMap: true,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.all(5),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).indicatorColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-          ]),
+              );
+            }).toList(),
+          ),
+          const SimpleAttributionWidget(
+            source: Text('OpenStreetMap'),
+            alignment: Alignment.topLeft,
+          ),
         ],
       );
     });

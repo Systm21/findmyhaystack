@@ -49,9 +49,11 @@ class _AccessoryImportState extends State<AccessoryImport> {
               ),
             );
           }
+          return;
         }
-        var keyPair = await FindMyController.importKeyPair(privateKey);
-        newAccessory.hashedPublicKey = keyPair.hashedPublicKey;
+        if (newAccessory.id.isEmpty) {
+          newAccessory.id = newAccessory.hashedPublicKey;
+        }
 
         if (context.mounted) {
           AccessoryRegistry accessoryRegistry =

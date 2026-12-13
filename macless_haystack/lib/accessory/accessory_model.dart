@@ -52,6 +52,15 @@ class Accessory {
 
   /// The display name of the accessory.
   String name;
+
+  /// Canonic id of the linked tracker in Google Find Hub (null if not linked).
+  String? googleId;
+
+  /// Name of the linked tracker in Google Find Hub.
+  String? googleName;
+
+  /// Network that delivered the last known location ('apple' or 'google').
+  String? lastNetwork;
   List<String> additionalKeys;
 
   /// The display icon of the accessory.
@@ -99,7 +108,10 @@ class Accessory {
       required this.additionalKeys,
       required this.hashesWithTS,
       required this.lastBatteryStatus,
-      required this.locationHistory})
+      required this.locationHistory,
+      this.googleId,
+      this.googleName,
+      this.lastNetwork})
       : _icon = icon,
         _lastLocation = lastLocation,
         super() {
@@ -126,8 +138,17 @@ class Accessory {
         hashesWithTS: hashesWithTS,
         additionalKeys: additionalKeys,
         locationHistory: locationHistory,
-        lastBatteryStatus: lastBatteryStatus);
+        lastBatteryStatus: lastBatteryStatus,
+        googleId: googleId,
+        googleName: googleName,
+        lastNetwork: lastNetwork);
   }
+
+  /// If this accessory sends Apple Find My advertisements (has an Apple key).
+  bool get hasApple => hashedPublicKey.isNotEmpty;
+
+  /// If this accessory is linked to a tracker in Google Find Hub.
+  bool get hasGoogle => googleId != null && googleId!.isNotEmpty;
 
   /// Updates the properties of this accessor with the new values of the [newAccessory].
   void update(Accessory newAccessory) {
@@ -140,6 +161,8 @@ class Accessory {
     hashesWithTS = newAccessory.hashesWithTS;
     locationHistory = newAccessory.locationHistory;
     additionalKeys = newAccessory.additionalKeys;
+    googleId = newAccessory.googleId;
+    googleName = newAccessory.googleName;
   }
 
   /// The last known location of the accessory.
@@ -201,7 +224,10 @@ class Accessory {
             ? jsonDecode(json['hashesWithTS']) as Map<String, dynamic>
             : <String, dynamic>{},
         additionalKeys =
-            json['additionalKeys']?.cast<String>() ?? List.empty() {
+            json['additionalKeys']?.cast<String>() ?? List.empty(),
+        googleId = json['googleId'],
+        googleName = json['googleName'],
+        lastNetwork = json['lastNetwork'] {
     _init();
   }
 
@@ -226,6 +252,9 @@ class Accessory {
         'color': color.value.toRadixString(16).padLeft(8, '0'),
         'hashesWithTS': jsonEncode(hashesWithTS),
         'additionalKeys': additionalKeys,
+        if (googleId != null) 'googleId': googleId,
+        if (googleName != null) 'googleName': googleName,
+        if (lastNetwork != null) 'lastNetwork': lastNetwork,
         ...lastBatteryStatus != null
             ? {'lastBatteryStatus': lastBatteryStatus!.name}
             : {}

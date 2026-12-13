@@ -11,7 +11,11 @@ ESP32 (creates the key partition, flashed at 0x110000):
 
     python patch_firmware.py esp32 --apple output/ABC123_keyfile --google 0a1b... -o keys.bin
 
-Leave out --apple or --google for a single-network tag.
+Instead of a keyfile you can pass Apple advertisement keys directly (Base64, as shown in the app):
+
+    python patch_firmware.py nrf nrf51_firmware.bin --apple-key AbCd...= --google 0a1b...
+
+Leave out the Apple or the Google part for a single-network tag.
 The Google key comes from the app (Accessory > Google Find Hub > Register new tag)
 or from 'python endpoint/google_setup.py --register NAME'.
 """
@@ -38,6 +42,19 @@ def read_apple_keyfile(path):
     return count, keys
 
 
+def apple_keys_from_args(args):
+    """Returns (count, concatenated 28 byte keys) from --apple and/or --apple-key."""
+    count, keys = 0, b''
+    if args.apple:
+        count, keys = read_apple_keyfile(args.apple)
+    for value in args.apple_key or []:
+        key = base64.b64decode(value.strip())
+        if len(key) != APPLE_KEY_LEN:
+            sys.exit(f'An Apple advertisement key must be {APPLE_KEY_LEN} bytes, got {len(key)}')
+        count, keys = count + 1, keys + key
+    return count, keys
+
+
 def parse_google_eid(value):
     value = value.strip()
     try:
@@ -60,8 +77,8 @@ def find_unique(data, marker, what):
 
 def patch_nrf(args):
     firmware = bytearray(open(args.firmware, 'rb').read())
-    if args.apple:
-        count, keys = read_apple_keyfile(args.apple)
+    count, keys = apple_keys_from_args(args)
+    if count:
         if count > MAX_APPLE_KEYS_NRF:
             sys.exit(f'The nRF firmware supports at most {MAX_APPLE_KEYS_NRF} keys')
         offset = find_unique(firmware, APPLE_MARKER, 'Apple key')
@@ -82,8 +99,8 @@ def patch_nrf(args):
 
 def patch_esp32(args):
     partition = bytearray()
-    if args.apple:
-        count, keys = read_apple_keyfile(args.apple)
+    count, keys = apple_keys_from_args(args)
+    if count:
         partition += bytes([count]) + keys
         print(f'Apple Find My: {count} key(s)')
     else:
@@ -104,11 +121,13 @@ def main():
     esp = sub.add_parser('esp32', help='create the key partition for the ESP32 firmware')
     for p in (nrf, esp):
         p.add_argument('--apple', metavar='KEYFILE', help='PREFIX_keyfile created by generate_keys.py')
+        p.add_argument('--apple-key', metavar='BASE64', action='append',
+                       help='Apple advertisement key (Base64), can be given several times')
         p.add_argument('--google', metavar='EID', help='Google advertisement key (40 hex characters or Base64)')
         p.add_argument('-o', '--output', help='output file')
     args = parser.parse_args()
-    if not args.apple and not args.google:
-        parser.error('give --apple and/or --google')
+    if not args.apple and not args.apple_key and not args.google:
+        parser.error('give --apple/--apple-key and/or --google')
     patch_nrf(args) if args.target == 'nrf' else patch_esp32(args)
 
 

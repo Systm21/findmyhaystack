@@ -12,6 +12,10 @@ class AccessoryDTO {
   bool isActive;
   List<String>? additionalKeys;
 
+  /// findmyhaystack extension: linked Google Find Hub tracker
+  String? googleId;
+  String? googleName;
+
   /// Creates a transfer object to serialize to the JSON export format.
   ///
   /// This implements the [toJson] method used by the Dart JSON serializer.
@@ -30,7 +34,9 @@ class AccessoryDTO {
       required this.icon,
       this.oldestRelevantSymmetricKey,
       required this.isActive,
-      this.additionalKeys});
+      this.additionalKeys,
+      this.googleId,
+      this.googleName});
 
   /// Creates a transfer object from deserialized JSON data.
   ///
@@ -56,12 +62,14 @@ class AccessoryDTO {
         lastDerivationTimestamp = json['lastDerivationTimestamp'] ?? 0,
         symmetricKey = json['symmetricKey'] ?? '',
         updateInterval = json['updateInterval'] ?? 0,
-        privateKey = json['privateKey'],
+        privateKey = json['privateKey'] ?? '',
         icon = json['icon'],
         oldestRelevantSymmetricKey = json['oldestRelevantSymmetricKey'] ?? '',
   /*isDeployed is only for migration an can be removed in the future*/
         isActive = json['isDeployed'] ?? json['isActive'],
-        additionalKeys = json['additionalKeys']?.cast<String>() ?? List.empty();
+        additionalKeys = json['additionalKeys']?.cast<String>() ?? List.empty(),
+        googleId = json['googleId'],
+        googleName = json['googleName'];
 
   /// Creates a JSON map of the serialized transfer object.
   ///
@@ -78,6 +86,8 @@ class AccessoryDTO {
           'privateKey': privateKey,
           'icon': icon,
           'isActive': isActive,
-          'additionalKeys': additionalKeys
+          'additionalKeys': additionalKeys,
+          if (googleId != null) 'googleId': googleId,
+          if (googleName != null) 'googleName': googleName,
         };
 }

@@ -1,12 +1,47 @@
 # Frequently asked questions
 
+### Google Find Hub
+
+#### The app says "Google Find Hub is not set up"
+
+The endpoint did not find `google_secrets.json` in its data folder. Run `python endpoint/google_setup.py` on a desktop
+computer with Chrome, copy the file with `docker cp endpoint/data/google_secrets.json findmyhaystack:/app/endpoint/data/`
+and restart the container. **Settings → Test connection** in the app shows the account once it works.
+
+#### My Google tag never gets a location
+
+- Check with *nRF Connect* that the tag sends the Google service `0xFEAA` (see [firmware README](firmware/nrf5x/README.md)).
+- The endpoint must have been running since you created the tag: it announces DIY tags to Google and renews this every
+  12 hours. After a long downtime the first reports can take a while.
+- On Android, *Find your offline devices* must not be set to *Off* or *Without network*. With *high-traffic areas only*,
+  Google only reports a tag when several phones see it.
+- `docker logs findmyhaystack` shows errors of the Google requests.
+
+#### Can I use Google without Apple?
+
+Yes. Set `apple_enabled=false` in the `[Settings]` section of `config.ini` and restart. No Anisette server and no Apple ID
+are needed then. In the app, use **+ → Link Google tracker** or create tags with only the Google part.
+
+#### Can I see my phones and commercial trackers?
+
+The link page lists all trackers of your Google account (Android phones are hidden on purpose, use Google's own app for
+them). Third-party Find Hub trackers can be linked and located like DIY tags.
+
+#### Where is my Google data stored?
+
+`google_secrets.json` (login tokens and keys, **treat it like a password**) and `google_history.json` (the locations the
+endpoint has seen, kept for `history_days`) are stored in the data volume of the endpoint. Nothing is sent anywhere else
+than to Google.
+
+### Endpoint
+
 #### Where and what data is stored on the host?
 
-During the installation, a Docker volume (*mh_data*) is created, which is located in the default folder. This is
-normally under `/var/lib/docker/volumes/mh_data/_data`, but you can check, if your location is different, with:
+During the installation, a Docker volume (*fmh_data*) is created, which is located in the default folder. This is
+normally under `/var/lib/docker/volumes/fmh_data/_data`, but you can check, if your location is different, with:
 
 ```bash
-docker inspect macless-haystack | grep mh_data
+docker inspect findmyhaystack | grep fmh_data
 ```
 
 Check out the *Source*-key. The folder is typically protected and can only be accessed and modified by the root user.
@@ -19,14 +54,14 @@ executed. Additionally, the self-signed certificate used for SSL is also located
 You can check out the logs with:
 
 ```bash
-docker logs -f macless-haystack
+docker logs -f findmyhaystack
 ```
 
 or restart docker in interactive mode:
 
 ```bash
-docker stop macless-haystack
-docker start -ai macless-haystack
+docker stop findmyhaystack
+docker start -ai findmyhaystack
 ```
 
 #### What is the config.ini used for?
@@ -53,17 +88,17 @@ Unfortunately, there is no general solution as Apple changes the mechanism. Afte
 registration can be restarted:
 
 ```bash
-docker stop macless-haystack
-docker start -ai macless-haystack
+docker stop findmyhaystack
+docker start -ai findmyhaystack
 ```
 
 If you have problems with not receiving an SMS code, you can log in to
 your [Apple account](https://account.apple.com/account/manage/section/devices) and remove all unnecessary devices (a new
 device is created each time you try to log in). If there are too many devices here, the login will no longer work.
 
-As a further alternative to logging in via macless haystack, you can also try logging in via [FindMy](https://github.com/biemster/FindMy). This also generates
-an auth.json that is compatible with macless-haystack. You can then place this in the [Docker folder](#where-and-what-data-is-stored-on-the-host) and restart
-macless-haystack. If everything has worked, the registration will be skipped.
+As a further alternative to logging in via FindMyHaystack, you can also try logging in via [FindMy](https://github.com/biemster/FindMy). This also generates
+an auth.json that is compatible with FindMyHaystack. You can then place this in the [Docker folder](#where-and-what-data-is-stored-on-the-host) and restart
+findmyhaystack. If everything has worked, the registration will be skipped.
 
 #### How can I secure the endpoint?
 
@@ -76,14 +111,14 @@ The data must, of course, also be entered into the configuration of the frontend
 #### How can I host my own web-frontend?
 
 You shouldn't do that because there's no reason for it. It's better to use the web frontend
-on [Github](https://dchristl.github.io/macless-haystack/).
+on [Github](https://supaeasy.github.io/findmyhaystack/).
 The frontend is always up to date and runs stable. Security concerns regarding data are also not an issue here because
 GitHub only delivers the empty page. All data such as location, keys, request frequency, etc. are not transmitted to
 GitHub. All communication then occurs only between your system (browser) and the endpoint. Theoretically, after the page
 has been loaded, GitHub could be blocked in the firewall, and the application would still work.
 
 The front end can be downloaded separately from
-the [build artefacts](https://github.com/dchristl/macless-haystack/actions/workflows/build.yaml). However, I do not
+the [build artefacts](https://github.com/supaeasy/findmyhaystack/actions/workflows/build.yaml). However, I do not
 provide any support for this, as it does not run without adjustments (at least the base-href probably needs to be
 adjusted) and every setup is different.
 
@@ -93,7 +128,7 @@ An update of the container should generally not be necessary, as it automaticall
 achieved by using
 
 ```bash
-docker restart macless-haystack
+docker restart findmyhaystack
 ```
 
 Upon startup, the container automatically fetches the latest state from this repository. If, however, an update of the
@@ -101,9 +136,9 @@ container is necessary (for example, if it is mentioned in the release notes), t
 pulled with:
 
 ```bash
-docker rm -f macless-haystack
-docker rmi christld/macless-haystack
-docker run -d --restart unless-stopped --name macless-haystack -p 6176:6176 --volume mh_data:/app/endpoint/data --network mh-network christld/macless-haystack
+docker rm -f findmyhaystack
+docker rmi ghcr.io/supaeasy/findmyhaystack
+docker run -d --restart unless-stopped --name findmyhaystack -p 6176:6176 --volume fmh_data:/app/endpoint/data --network fmh-network ghcr.io/supaeasy/findmyhaystack:latest
 ```
 
 A new registration is usually not necessary, as the data is retained.
@@ -114,25 +149,25 @@ If, for example, your activation was successful, and you still don't have access
 you can repeat the registration by deleting the auth.json and restarting the container:
 
 ```bash
-docker stop macless-haystack
-sudo rm /var/lib/docker/volumes/mh_data/_data/auth.json #adjust folder, if needed
-docker start macless-haystack
+docker stop findmyhaystack
+sudo rm /var/lib/docker/volumes/fmh_data/_data/auth.json #adjust folder, if needed
+docker start findmyhaystack
 ```
 
-#### How can I reset everything and start over? How can i completely uninstall Macless Haystack?
+#### How can I reset everything and start over? How can i completely uninstall FindMyHaystack?
 
 You can start completely from scratch by deleting the container and the data. After that, you can begin the guide from
 the beginning:
 
 ```bash
-docker rm -f macless-haystack
-docker rmi christld/macless-haystack
-docker volume rm mh_data
+docker rm -f findmyhaystack
+docker rmi ghcr.io/supaeasy/findmyhaystack
+docker volume rm fmh_data
 docker rm -f anisette
 docker rmi dadoum/anisette-v3-server
 docker volume rm anisette-v3_data
 docker volume prune
-docker network rm mh-network
+docker network rm fmh-network
 docker network prune
 ```
 
@@ -141,27 +176,27 @@ docker network prune
 You can always access the shell of the container with:
 
 ```bash
-docker exec -it  macless-haystack /bin/bash -c "export TERM=xterm; exec bash"
+docker exec -it  findmyhaystack /bin/bash -c "export TERM=xterm; exec bash"
 ```
 
 #### How can I use SSL if the endpoint runs on another machine than the UI?
 
-If you want to use Macless Haystack not on the same machine your browser is running or you want to use SSL, some extra
+If you want to use FindMyHaystack not on the same machine your browser is running or you want to use SSL, some extra
 steps are needed. You need a valid certificate, called certificate.pem in the server's folder or you can rename the file
 rename_me.pem as root to certificate.pem and use my self signed one. After that restart the container:
 
 ```bash
 sudo su
-cd /var/lib/docker/volumes/mh_data/_data
+cd /var/lib/docker/volumes/fmh_data/_data
 mv rename_me.pem certificate.pem
-docker restart macless-haystack
+docker restart findmyhaystack
 ```
 
-If you used a self signed certificate go to your client where you want to run Macless Haystack and point your browser to
+If you used a self signed certificate go to your client where you want to run FindMyHaystack and point your browser to
 your endpoint (i.e. <https://myserver:6176>). You should see something like that:
 ![Certificate error](images/firefox_cert.png)
 
-Go to 'Advanced' and 'Accept the Risk and continue'. You should see a directory listing now. Use Macless Haystack now
+Go to 'Advanced' and 'Accept the Risk and continue'. You should see a directory listing now. Use FindMyHaystack now
 normally, but change the endpoint server setting, according to your needs. Use now https instead!
 
 #### How can I use my own certificate with private and public key (i.e. [Let's Encrypt](https://letsencrypt.org/) )
@@ -171,6 +206,6 @@ container. If there is a file alongside certificate.pem (public key) called priv
 used. The two files will be linked like that (Check out the folder and file-names)
 
 ```bash
-sudo ln -s <path_to_private_key> /var/lib/docker/volumes/mh_data/_data/privkey.pem 
-sudo ln -s <path_to_public_key> /var/lib/docker/volumes/mh_data/_data/certificate.pem
+sudo ln -s <path_to_private_key> /var/lib/docker/volumes/fmh_data/_data/privkey.pem 
+sudo ln -s <path_to_public_key> /var/lib/docker/volumes/fmh_data/_data/certificate.pem
 ```

@@ -1,26 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:macless_haystack/accessory/accessory_model.dart';
-import 'package:macless_haystack/accessory/accessory_registry.dart';
-import 'package:macless_haystack/findMy/find_my_controller.dart';
-import 'package:macless_haystack/item_management/accessory_color_input.dart';
-import 'package:macless_haystack/item_management/accessory_icon_input.dart';
-import 'package:macless_haystack/item_management/accessory_name_input.dart';
-import 'package:macless_haystack/deployment/deployment_instructions.dart';
+
+import '../accessory/accessory_appearance.dart';
+import '../accessory/accessory_model.dart';
+import '../accessory/accessory_registry.dart';
+import '../deployment/tag_keys_page.dart';
+import '../findMy/find_my_controller.dart';
+import '../google/google_find_hub.dart';
+import '../theme/app_theme.dart';
+import '../theme/motion.dart';
 
 class AccessoryGeneration extends StatefulWidget {
-  /// Displays a page to create a new accessory.
-  ///
-  /// The parameters of the new accessory can be input in text fields.
+  /// Creates a new tag: an Apple Find My key pair and, optionally, a DIY
+  /// tracker in Google Find Hub – one tag in both networks.
   const AccessoryGeneration({super.key});
+
   @override
-  State<StatefulWidget> createState() {
-    return _AccessoryGenerationState();
-  }
+  State<StatefulWidget> createState() => _AccessoryGenerationState();
 }
 
 class _AccessoryGenerationState extends State<AccessoryGeneration> {
-  /// Stores the properties of the new accessory.
   Accessory newAccessory = Accessory(
       id: '',
       name: '',
@@ -29,115 +28,128 @@ class _AccessoryGenerationState extends State<AccessoryGeneration> {
       hashesWithTS: {},
       locationHistory: [],
       lastBatteryStatus: null,
-      additionalKeys: List.empty());
-
-  /// Stores the advertisement key of the newly created accessory.
-  String? advertisementKey;
+      additionalKeys: List.empty(),
+      color: AppColors.accent);
 
   final _formKey = GlobalKey<FormState>();
+  late final Future<GoogleStatus?> _googleStatus =
+      GoogleFindHub.status().then<GoogleStatus?>((s) => s).catchError((_) => null);
+  bool? _registerGoogle;
+  bool _busy = false;
 
-  /// Creates a new accessory with a new key pair.
-  Future<bool> createAccessory(BuildContext context) async {
-    if (_formKey.currentState != null) {
-      if (_formKey.currentState!.validate()) {
-        _formKey.currentState!.save();
+  Future<void> _create() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    _formKey.currentState!.save();
+    setState(() => _busy = true);
 
-        var keyPair = await FindMyController.generateKeyPair();
-        advertisementKey = keyPair.getBase64AdvertisementKey();
-        newAccessory.hashedPublicKey = keyPair.hashedPublicKey;
-        if (context.mounted) {
-          AccessoryRegistry accessoryRegistry =
-              Provider.of<AccessoryRegistry>(context, listen: false);
-          accessoryRegistry.addAccessory(newAccessory);
+    final keyPair = await FindMyController.generateKeyPair();
+    newAccessory.hashedPublicKey = keyPair.hashedPublicKey;
+    newAccessory.id = keyPair.hashedPublicKey;
+    String? eid;
+    String? googleError;
+    if (_registerGoogle == true) {
+      try {
+        final registration = await GoogleFindHub.register(newAccessory.name);
+        eid = registration.eid;
+        newAccessory.googleId = registration.id;
+        newAccessory.googleName = registration.name;
+        if (registration.id == null) {
+          googleError = 'Registered, but not listed by Google yet. Link it later in Details.';
         }
-        return true;
+      } catch (e) {
+        googleError = e.toString();
       }
     }
-    return false;
+    if (!mounted) return;
+    Provider.of<AccessoryRegistry>(context, listen: false).addAccessory(newAccessory);
+    if (googleError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Google Find Hub: $googleError')));
+    }
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TagKeysPage(
+          name: newAccessory.name,
+          appleKey: keyPair.getBase64AdvertisementKey(),
+          googleEid: eid,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Create new Accessory'),
-      ),
-      body: SingleChildScrollView(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              AccessoryNameInput(
-                onSaved: (name) => setState(() {
-                  newAccessory.name = name!;
-                }),
-              ),
-              AccessoryIconInput(
-                initialIcon: newAccessory.icon,
-                iconString: newAccessory.rawIcon,
-                color: newAccessory.color,
-                changeListener: (String? selectedIcon) {
-                  if (selectedIcon != null) {
-                    setState(() {
-                      newAccessory.setIcon(selectedIcon);
-                    });
-                  }
-                },
-              ),
-              AccessoryColorInput(
-                color: newAccessory.color,
-                changeListener: (Color? selectedColor) {
-                  if (selectedColor != null) {
-                    setState(() {
-                      newAccessory.color = selectedColor;
-                    });
-                  }
-                },
-              ),
-              const ListTile(
-                title: Text(
-                    'A secure key pair will be generated for you automatically.'),
-              ),
-              SwitchListTile(
-                value: newAccessory.isActive,
-                title: const Text('Is Active'),
-                onChanged: (checked) {
-                  setState(() {
-                    newAccessory.isActive = checked;
-                  });
-                },
-              ),
-              ListTile(
-                title: OutlinedButton(
-                  child: const Text('Create only'),
-                  onPressed: () async {
-                    var created = await createAccessory(context);
-                    if (created && context.mounted) {
-                      Navigator.pop(context);
-                    }
-                  },
+      appBar: AppBar(title: const Text('New tag')),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          children: [
+            AccessoryAppearanceEditor(
+                accessory: newAccessory, onChanged: () => setState(() {})),
+            GroupedSection(children: [
+              Padding(
+                padding: const EdgeInsets.all(Space.m),
+                child: TextFormField(
+                  autofocus: true,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(hintText: 'Name, e.g. Keys'),
+                  validator: (value) => value == null || value.trim().isEmpty || value.length > 30
+                      ? 'Enter a name (max. 30 characters)'
+                      : null,
+                  onSaved: (value) => newAccessory.name = value!.trim(),
                 ),
               ),
-              ListTile(
-                title: ElevatedButton(
-                  child: const Text('Create and Deploy'),
-                  onPressed: () async {
-                    var created = await createAccessory(context);
-                    if (created && context.mounted) {
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                            builder: (context) => DeploymentInstructions(
-                                  advertisementKey:
-                                      advertisementKey ?? '<ADVERTISEMENT_KEY>',
-                                )),
-                      );
-                    }
-                  },
-                ),
+            ]),
+            FutureBuilder<GoogleStatus?>(
+              future: _googleStatus,
+              builder: (context, snapshot) {
+                final status = snapshot.data;
+                final checking = snapshot.connectionState != ConnectionState.done;
+                final available = status?.configured ?? false;
+                _registerGoogle ??= available ? true : null;
+                return GroupedSection(
+                  header: 'Networks',
+                  footer: checking
+                      ? 'Checking the endpoint …'
+                      : available
+                          ? 'The tag sends to both networks in turn. Phones of both worlds can then find it.'
+                          : 'Google Find Hub is not set up on your endpoint (see README). You can link it later.',
+                  children: [
+                    const ListTile(
+                      leading: Icon(Icons.check_circle, color: AppColors.success),
+                      title: Text('Apple Find My'),
+                      subtitle: Text('A new key pair is created on this phone'),
+                    ),
+                    SwitchListTile(
+                      secondary: const Icon(Icons.travel_explore, color: AppColors.google),
+                      title: const Text('Google Find Hub'),
+                      subtitle: Text(status?.account != null
+                          ? 'Register as DIY tag in ${status!.account}'
+                          : 'Register as DIY tag in your Google account'),
+                      value: _registerGoogle == true,
+                      onChanged: available && !_busy
+                          ? (value) => setState(() => _registerGoogle = value)
+                          : null,
+                    ),
+                  ],
+                );
+              },
+            ),
+            Padding(
+              padding: const EdgeInsets.all(Space.l),
+              child: FilledButton(
+                onPressed: _busy ? null : _create,
+                child: _busy
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Text('Create tag'),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

@@ -139,11 +139,17 @@ class _ItemFileImportState extends State<ItemFileImport> {
         .map((event) => event.hashedPublicKey)
         .toList();
 
-    var keyPair = await FindMyController.importKeyPair(accessoryDTO.privateKey);
+    final hasApple = accessoryDTO.privateKey.isNotEmpty;
+    final hashedPublicKey = hasApple
+        ? (await FindMyController.importKeyPair(accessoryDTO.privateKey))
+            .hashedPublicKey
+        : '';
 
     Accessory newAccessory = Accessory(
+        googleId: accessoryDTO.googleId,
+        googleName: accessoryDTO.googleName,
         datePublished: DateTime(1970),
-        hashedPublicKey: keyPair.hashedPublicKey,
+        hashedPublicKey: hashedPublicKey,
         id: accessoryDTO.id.toString(),
         name: accessoryDTO.name,
         color: color,

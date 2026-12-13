@@ -1,8 +1,9 @@
-## Macless Haystack Firmware for ESP32
+## FindMyHaystack firmware for ESP32
 
 This project contains a battery-optimzed PoC firmware for Espressif ESP32 chips (like ESP32-WROOM or ESP32-WROVER, but _not_ ESP32-S2).
-After flashing our firmware, the device sends out Bluetooth Low Energy advertisements such that it can be found by [Apple's Find My network](https://developer.apple.com/find-my/).
-This firmware consumes slightly more power when more than 1 key is used. The controller wakes up every 30 minutes and switches the key.
+After flashing, the device sends Bluetooth Low Energy advertisements for [Apple's Find My network](https://developer.apple.com/find-my/),
+for Google Find Hub, or for both. It wakes up regularly; with Apple keys it moves to the next key every 30 minutes, and with
+both networks it alternates between the Apple and the Google advertisement on every wake-up.
 
 ### Requirements
 
@@ -11,15 +12,26 @@ This firmware consumes slightly more power when more than 1 key is used. The con
 
 ### Deploy the Firmware
 
-- Download and unpack the firmware
-- Copy your previously generated PREFIX_keyfile in the same folder 
+- Download and unpack `esp32-firmware.zip` and `patch_firmware.py` from the [latest release](https://github.com/supaeasy/findmyhaystack/releases)
+- Create the key partition with the keys from the app (or a `PREFIX_keyfile` from `generate_keys.py`):
+
+```bash
+# both networks
+python patch_firmware.py esp32 --apple-key "<Apple key, Base64>" --google <Google key, 40 hex characters> -o keys.bin
+# Apple only, keyfile from generate_keys.py
+python patch_firmware.py esp32 --apple PREFIX_keyfile -o keys.bin
+```
+
+- Flash firmware and key partition:
 
 ```bash
 esptool.py write_flash 0x1000  bootloader.bin \
                 0x8000  partitions.bin \
                 0x10000 firmware.bin \
-                0x110000 PREFIX_keyfile
+                0x110000 keys.bin
 ```
+
+A plain `PREFIX_keyfile` from Macless Haystack still works as key partition (Apple only).
 
 If any problem occurs, erase flash manually before flashing:
 

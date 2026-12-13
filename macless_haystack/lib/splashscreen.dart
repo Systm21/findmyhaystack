@@ -1,25 +1,31 @@
 import 'package:flutter/material.dart';
 
-class Splashscreen extends StatelessWidget {
+import 'theme/app_theme.dart';
 
-  /// Display a fullscreen splashscreen to cover loading times.
-  const Splashscreen({ super.key });
+class Splashscreen extends StatelessWidget {
+  /// Fullscreen splash screen that covers loading times.
+  const Splashscreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    Size screenSize = MediaQuery.of(context).size;
-    Orientation orientation = MediaQuery.of(context).orientation;
-
-    var maxScreen = orientation == Orientation.portrait ? screenSize.width : screenSize.height;
-    var maxSize = maxScreen * 0.4;
-
+    final theme = Theme.of(context);
+    final size = MediaQuery.sizeOf(context).shortestSide * 0.28;
     return Scaffold(
       body: Center(
-        child: Container(
-          constraints: BoxConstraints(maxWidth: maxSize, maxHeight: maxSize),
-          child: const Image(
-            width: 1800,
-            image: AssetImage('assets/OpenHaystackIcon.png')),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(size * 0.225),
+              child: Image(
+                width: size,
+                height: size,
+                image: const AssetImage('assets/OpenHaystackIcon.png'),
+              ),
+            ),
+            const SizedBox(height: Space.l),
+            Text('FindMyHaystack', style: theme.textTheme.titleMedium),
+          ],
         ),
       ),
     );

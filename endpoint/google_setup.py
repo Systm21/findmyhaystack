@@ -61,7 +61,7 @@ def main():
         print(f"  Google device id:  {result['id']}")
         print(f"  Advertisement key: {result['eid']}  (hex, 20 bytes)")
         print('  Keep this key: it is not shown again. Flash it with the findmyhaystack firmware')
-        print('  (see firmware/README.md) and link the device id in the app.')
+        print('  (see README.md, step 4) and link the device id in the app.')
 
     print(f'\nDone. Copy {args.secrets} into the data folder of your endpoint and restart it.')
 

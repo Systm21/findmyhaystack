@@ -32,6 +32,9 @@ class FindMyLocationReport {
   String? id;
   String? hash;
 
+  /// The finding network that delivered this report: 'apple' or 'google'.
+  String network = 'apple';
+
   FindMyLocationReport(this.latitude, this.longitude, this.accuracy,
        this.timestamp, this.confidence, this.batteryStatus);
 

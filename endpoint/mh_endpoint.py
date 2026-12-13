@@ -81,7 +81,7 @@ class ServerHandler(BaseHTTPRequestHandler):
         """Routes /google/* requests. Returns True if the request was handled."""
         try:
             if method == 'GET' and path == '/google/status':
-                self.sendJson(200, google.status())
+                self.sendJson(200, dict(google.status(), appleEnabled=mh_config.isAppleEnabled()))
             elif method == 'GET' and path == '/google/devices':
                 self.sendJson(200, {'devices': google.list_devices()})
             elif method == 'POST' and path == '/google/reports':

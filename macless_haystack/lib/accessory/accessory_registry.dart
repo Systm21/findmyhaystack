@@ -9,6 +9,7 @@ import 'package:macless_haystack/findMy/find_my_controller.dart';
 import 'package:macless_haystack/findMy/models.dart';
 import 'package:flutter_settings_screens/flutter_settings_screens.dart';
 import 'package:macless_haystack/preferences/user_preferences_model.dart';
+import 'package:macless_haystack/google/google_find_hub.dart';
 
 const accessoryStorageKey = 'ACCESSORIES';
 const historyStorageKey = 'HISTORY';
@@ -18,6 +19,9 @@ class AccessoryRegistry extends ChangeNotifier {
   List<Accessory> _accessories = [];
   bool loading = false;
   bool initialLoadFinished = false;
+
+  /// Problems of the last refresh that did not stop it (e.g. one network failed).
+  List<String> lastWarnings = [];
 
   var logger = Logger(
     printer: PrettyPrinter(methodCount: 0),
@@ -84,11 +88,31 @@ class AccessoryRegistry extends ChangeNotifier {
   Future<int> loadLocationReports(
       Iterable<Accessory> currentAccessories) async {
     List<Future<List<FindMyLocationReport>>> runningLocationRequests = [];
+    final warnings = <String>[];
+
+    // Google Find Hub: one request for all linked trackers, runs in parallel to Apple
+    final googleIds = currentAccessories
+        .where((a) => a.hasGoogle)
+        .map((a) => a.googleId!)
+        .toList();
+    final days = Settings.getValue<int>(numberOfDaysToFetch, defaultValue: 7)!;
+    final Future<Map<String, List<FindMyLocationReport>>> googleRequest =
+        googleIds.isEmpty
+            ? Future.value(<String, List<FindMyLocationReport>>{})
+            : GoogleFindHub.reports(googleIds, days).catchError((Object e) {
+                logger.e('Google Find Hub request failed', error: e);
+                warnings.add('Google Find Hub: $e');
+                return <String, List<FindMyLocationReport>>{};
+              });
 
     // request location updates for all accessories simultaneously
     String? url = Settings.getValue<String>(endpointUrl);
     for (var i = 0; i < currentAccessories.length; i++) {
       var accessory = currentAccessories.elementAt(i);
+      if (!accessory.hasApple) {
+        runningLocationRequests.add(Future.value(<FindMyLocationReport>[]));
+        continue;
+      }
 
       var keyPair =
           await FindMyController.getKeyPair(accessory.hashedPublicKey);
@@ -101,12 +125,33 @@ class AccessoryRegistry extends ChangeNotifier {
 
       hashedPublicKeys.add(keyPair);
 
-      var locationRequest =
-          FindMyController.computeResults(hashedPublicKeys, url);
+      var locationRequest = FindMyController.computeResults(
+              hashedPublicKeys, url)
+          .catchError((Object e) {
+        logger.e('Apple Find My request failed', error: e);
+        if (!warnings.any((w) => w.startsWith('Apple'))) {
+          warnings.add('Apple Find My: $e');
+        }
+        return <FindMyLocationReport>[];
+      });
       runningLocationRequests.add(locationRequest);
     }
 
-    var reportsForAccessories = await Future.wait(runningLocationRequests);
+    var appleReports = await Future.wait(runningLocationRequests);
+    var googleReports = await googleRequest;
+    lastWarnings = warnings;
+    var reportsForAccessories = <List<FindMyLocationReport>>[];
+    for (var i = 0; i < currentAccessories.length; i++) {
+      var accessory = currentAccessories.elementAt(i);
+      reportsForAccessories.add([
+        if (accessory.hasGoogle) ...?googleReports[accessory.googleId],
+        ...appleReports[i],
+      ]);
+    }
+    final total = reportsForAccessories.fold<int>(0, (n, r) => n + r.length);
+    if (total == 0 && warnings.isNotEmpty) {
+      throw Exception(warnings.join('\n'));
+    }
     int out = 0;
     Map<Accessory, Future<List<Pair<dynamic, dynamic>>>> historyEntries = {};
     for (var i = 0; i < currentAccessories.length; i++) {
@@ -117,8 +162,13 @@ class AccessoryRegistry extends ChangeNotifier {
           '${reports.length} reports fetched for ${accessory.hashedPublicKey} in total');
 
       if (reports.where((element) => !element.isEncrypted()).isNotEmpty) {
-        var lastReport =
-            reports.where((element) => !element.isEncrypted()).first;
+        // Reports of both networks are mixed: pick the newest decrypted one.
+        var lastReport = reports
+            .where((element) => !element.isEncrypted())
+            .reduce((a, b) => (b.timestamp ?? DateTime(1970))
+                    .isAfter(a.timestamp ?? DateTime(1970))
+                ? b
+                : a);
         var reportDate = lastReport.timestamp ?? DateTime.fromMicrosecondsSinceEpoch(0);
         if (accessory.datePublished != null &&
             reportDate.isAfter(accessory.datePublished!)) {
@@ -126,8 +176,12 @@ class AccessoryRegistry extends ChangeNotifier {
           accessory.lastLocation =
               LatLng(lastReport.latitude!, lastReport.longitude!);
 
-          // Update last battery status
-          accessory.lastBatteryStatus = lastReport.batteryStatus;
+          accessory.lastNetwork = lastReport.network;
+
+          // Update last battery status (only Apple reports carry it)
+          if (lastReport.batteryStatus != null) {
+            accessory.lastBatteryStatus = lastReport.batteryStatus;
+          }
           accessory.hasChangedFlag = true;
         }
       }
@@ -184,7 +238,12 @@ class AccessoryRegistry extends ChangeNotifier {
   void addAccessory(Accessory accessory) {
     Accessory? foundOne;
     for (var acc in _accessories) {
-      if (accessory.hashedPublicKey == acc.hashedPublicKey) {
+      if ((accessory.hasApple &&
+              accessory.hashedPublicKey == acc.hashedPublicKey) ||
+          (!accessory.hasApple &&
+              accessory.hasGoogle &&
+              !acc.hasApple &&
+              accessory.googleId == acc.googleId)) {
         foundOne = acc;
         break; // There is already one with this id
       }
@@ -201,9 +260,9 @@ class AccessoryRegistry extends ChangeNotifier {
   /// Removes [accessory] from this registry.
   void removeAccessory(Accessory accessory) {
     _accessories.remove(accessory);
-    accessory.getHashedPublicKey().then((publicKey) {
-      _storage.delete(key: publicKey);
-    });
+    if (accessory.hasApple) {
+      _storage.delete(key: accessory.hashedPublicKey);
+    }
 
     _storeAccessories();
     notifyListeners();
@@ -253,8 +312,12 @@ class AccessoryRegistry extends ChangeNotifier {
             LatLng(lastReport.latitude!, lastReport.longitude!);
         accessory.datePublished = latestReportTS;
 
-        //Update alway battery status
-        accessory.lastBatteryStatus = lastReport.batteryStatus;
+        accessory.lastNetwork = lastReport.network;
+
+        //Update battery status (only Apple reports carry it)
+        if (lastReport.batteryStatus != null) {
+          accessory.lastBatteryStatus = lastReport.batteryStatus;
+        }
 
         accessory.hasChangedFlag = true;
 
@@ -286,6 +349,9 @@ class AccessoryRegistry extends ChangeNotifier {
   void clearInvalidAccessories(List<Accessory> loadedAccessories) async {
     List<int> indicesToRemove = [];
     for (int i = 0; i < accessories.length; i++) {
+      if (!accessories[i].hasApple && accessories[i].hasGoogle) {
+        continue; // Google-only accessories have no Apple key
+      }
       bool containsKey =
           await _storage.containsKey(key: accessories[i].hashedPublicKey);
       if (!containsKey) {
@@ -301,6 +367,7 @@ class AccessoryRegistry extends ChangeNotifier {
   void deleteData(Accessory accessory) {
     accessory.lastBatteryStatus = null;
     accessory.lastLocation = null;
+    accessory.lastNetwork = null;
     accessory.hashesWithTS.clear();
     accessory.datePublished = DateTime(1970);
     accessory.place = Future.value(null);

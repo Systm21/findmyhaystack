@@ -65,7 +65,8 @@ class ItemExportMenu extends StatelessWidget {
                     }
                   },
                 ),
-                ListTile(
+                if (accessory.hasApple)
+                  ListTile(
                   title: const Text('Export Hashed Advertisement Key (Base64)'),
                   onTap: () async {
                     var advertisementKey =
@@ -76,7 +77,8 @@ class ItemExportMenu extends StatelessWidget {
                     }
                   },
                 ),
-                ListTile(
+                if (accessory.hasApple)
+                  ListTile(
                   title: const Text('Export Advertisement Key (Base64)'),
                   onTap: () async {
                     var advertisementKey =
@@ -87,7 +89,8 @@ class ItemExportMenu extends StatelessWidget {
                     }
                   },
                 ),
-                ListTile(
+                if (accessory.hasApple)
+                  ListTile(
                   title: const Text('Export Private Key (Base64)'),
                   onTap: () async {
                     var privateKey = await accessory.getPrivateKey();
@@ -112,10 +115,12 @@ class ItemExportMenu extends StatelessWidget {
     // Convert accessories to export format
     List<AccessoryDTO> exportAccessories = [];
     for (Accessory accessory in accessories) {
-      String privateKey = await accessory.getPrivateKey();
+      String privateKey =
+          accessory.hasApple ? await accessory.getPrivateKey() : '';
 
-      List<String> additionalPrivateKeys =
-          await accessory.getAdditionalPrivateKeys();
+      List<String> additionalPrivateKeys = accessory.hasApple
+          ? await accessory.getAdditionalPrivateKeys()
+          : <String>[];
 
       exportAccessories.add(AccessoryDTO(
           id: int.tryParse(accessory.id) ?? 0,
@@ -129,7 +134,9 @@ class ItemExportMenu extends StatelessWidget {
           privateKey: privateKey,
           icon: accessory.rawIcon,
           isActive: accessory.isActive,
-          additionalKeys: additionalPrivateKeys));
+          additionalKeys: additionalPrivateKeys,
+          googleId: accessory.googleId,
+          googleName: accessory.googleName));
     }
     JsonEncoder encoder = const JsonEncoder.withIndent('  '); // format output
     String encodedAccessories = encoder.convert(exportAccessories);
