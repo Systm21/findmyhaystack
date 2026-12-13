@@ -160,10 +160,11 @@ class AccessoryRegistry extends ChangeNotifier {
       logger.i(
           '${reports.length} reports fetched for ${accessory.hashedPublicKey} in total');
 
-      if (reports.where((element) => !element.isEncrypted()).isNotEmpty) {
+      var decrypted = reports
+          .where((element) => !element.isEncrypted() && hasValidCoordinates(element));
+      if (decrypted.isNotEmpty) {
         // Reports of both networks are mixed: pick the newest decrypted one.
-        var lastReport = reports
-            .where((element) => !element.isEncrypted())
+        var lastReport = decrypted
             .reduce((a, b) => (b.timestamp ?? DateTime(1970))
                     .isAfter(a.timestamp ?? DateTime(1970))
                 ? b
@@ -186,10 +187,14 @@ class AccessoryRegistry extends ChangeNotifier {
       }
       historyEntries[accessory] = fillLocationHistory(reports, accessory);
     }
-    // Store updated lastLocation and datePublished for accessories
-    _storeAccessories();
+    // Wait until the histories are filled: they also set the last location of
+    // accessories that had none before.
+    await Future.wait(historyEntries.values);
 
-    _storeHistory(historyEntries);
+    // Store updated lastLocation and datePublished for accessories
+    await _storeAccessories();
+
+    await _storeHistory(historyEntries);
 
     initialLoadFinished = true;
     notifyListeners();
@@ -312,9 +317,10 @@ class AccessoryRegistry extends ChangeNotifier {
       return aDate.compareTo(bDate);
     });
 
-    //Update the latest timestamp
-    if (decryptedReports.isNotEmpty) {
-      var lastReport = decryptedReports[decryptedReports.length - 1];
+    //Update the latest timestamp (reports with invalid coordinates are ignored)
+    var validReports = decryptedReports.where(hasValidCoordinates);
+    if (validReports.isNotEmpty) {
+      var lastReport = validReports.last;
       var oldTs = accessory.datePublished;
       var latestReportTS =
           lastReport.timestamp ??  DateTime(1971);
@@ -341,7 +347,7 @@ class AccessoryRegistry extends ChangeNotifier {
 //add to history in correct order
     for (var i = 0; i < decryptedReports.length; i++) {
       FindMyLocationReport report = decryptedReports[i];
-      if (report.longitude!.abs() <= 180 && report.latitude!.abs() <= 90) {
+      if (hasValidCoordinates(report)) {
         accessory.addLocationHistoryEntry(report);
       } else {
         logger.d(
@@ -351,6 +357,13 @@ class AccessoryRegistry extends ChangeNotifier {
     _storeAccessories();
     return accessory.locationHistory;
   }
+
+  /// If the report has coordinates within the valid range.
+  static bool hasValidCoordinates(FindMyLocationReport report) =>
+      report.latitude != null &&
+      report.longitude != null &&
+      report.latitude!.abs() <= 90 &&
+      report.longitude!.abs() <= 180;
 
   /// Updates [oldAccessory] with the values from [newAccessory].
   void editAccessory(Accessory oldAccessory, Accessory newAccessory) {

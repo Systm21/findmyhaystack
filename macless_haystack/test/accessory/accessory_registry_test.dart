@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_settings_screens/flutter_settings_screens.dart';
 import 'package:geocoding/geocoding.dart';
@@ -275,6 +273,30 @@ void main() {
     });
   });
 
+  group('fillLocationHistory with invalid reports', () {
+    test('an invalid newest report does not become the last location',
+        () async {
+      await registry.fillLocationHistory([
+        appleReport(1, 2, at(8)),
+        appleReport(1, 200, at(11)),
+        appleReport(95, 2, at(12)),
+      ], accessory);
+
+      expect(accessory.datePublished, at(8));
+      expect(accessory.lastLocation, const LatLng(1, 2));
+      expect(accessory.locationHistory.length, 1);
+    });
+
+    test('only invalid reports leave the last location unknown', () async {
+      await registry.fillLocationHistory(
+          [appleReport(-91, 2, at(12))], accessory);
+
+      expect(accessory.datePublished, isNull);
+      expect(accessory.lastLocation, isNull);
+      expect(accessory.locationHistory, isEmpty);
+    });
+  });
+
   group('fillLocationHistory with Apple and Google reports', () {
     test('a newer Google report wins over an older Apple report', () async {
       await registry.fillLocationHistory([
@@ -346,26 +368,11 @@ void main() {
     late Map<String, List<FindMyLocationReport>> googleReports;
     late List<String> fetchedApple;
     late List<List<String>> fetchedGoogle;
-    late Completer<void> historyStored;
 
-    /// Runs a refresh and waits until the history is stored as well:
-    /// loadLocationReports returns before the location history (and, for an
-    /// accessory without a known location, the last location) is filled in.
-    Future<int> refresh(List<Accessory> accessories) async {
-      final count = await registry.loadLocationReports(accessories);
-      await historyStored.future.timeout(const Duration(seconds: 10));
-      return count;
-    }
+    Future<int> refresh(List<Accessory> accessories) =>
+        registry.loadLocationReports(accessories);
 
     setUp(() {
-      historyStored = Completer<void>();
-      when(storage.write(key: anyNamed('key'), value: anyNamed('value')))
-          .thenAnswer((invocation) async {
-        if (invocation.namedArguments[#key] == historyStorageKey &&
-            !historyStored.isCompleted) {
-          historyStored.complete();
-        }
-      });
       appleReports = {};
       googleReports = {};
       fetchedApple = [];
@@ -430,6 +437,43 @@ void main() {
       expect(tag.datePublished, at(11));
       expect(tag.lastLocation, const LatLng(3, 4));
       expect(tag.lastNetwork, 'google');
+    });
+
+    test('first location and history are there right after the refresh',
+        () async {
+      final tag = newAccessory(locationModel);
+      expect(tag.datePublished, isNull);
+      appleReports['apple-key'] = [
+        appleReport(1, 2, at(8)),
+        appleReport(1, 2, at(9)),
+        appleReport(3, 4, at(10)),
+      ];
+
+      await registry.loadLocationReports([tag]);
+
+      expect(tag.datePublished, at(10));
+      expect(tag.lastLocation, const LatLng(3, 4));
+      expect(tag.lastNetwork, 'apple');
+      expect(tag.hasChangedFlag, isTrue);
+      expect(tag.locationHistory.length, 2);
+      expectEntry(tag.locationHistory[0], 1, 2, at(8), at(9));
+      verify(storage.write(key: historyStorageKey, value: anyNamed('value')))
+          .called(1);
+    });
+
+    test('an invalid newest report does not become the last location',
+        () async {
+      final tag = newAccessory(locationModel, googleId: 'g1');
+      tag.datePublished = at(7);
+      appleReports['apple-key'] = [appleReport(1, 2, at(10))];
+      googleReports['g1'] = [googleReport(95, 4, at(12))];
+
+      await registry.loadLocationReports([tag]);
+
+      expect(tag.datePublished, at(10));
+      expect(tag.lastLocation, const LatLng(1, 2));
+      expect(tag.lastNetwork, 'apple');
+      expect(tag.locationHistory.length, 1);
     });
 
     test('reports older than the known location do not move it', () async {
