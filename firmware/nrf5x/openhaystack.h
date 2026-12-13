@@ -21,4 +21,4 @@ void fill_adv_template_from_key(const char *key);
  * 
  * @returns raw data size
  */
-uint8_t setAdvertisementKey(const char *key, uint8_t **bleAddr, uint8_t **data);
+uint8_t setAdvertisementKey(const char *key, uint8_t *bleAddr, uint8_t *data);

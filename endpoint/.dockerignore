@@ -1,0 +1,7 @@
+tests
+venv
+**/__pycache__
+**/*.pyc
+data/*.json
+data/*.pem
+!data/rename_me.pem

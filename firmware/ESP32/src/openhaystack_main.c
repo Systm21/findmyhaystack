@@ -28,7 +28,23 @@ Smaller number of cycles = key changes more often, but more keys needed.
  */
 #define REUSE_CYCLES 30
 
-static const char *LOG_TAG = "macless_haystack";
+static const char *LOG_TAG = "findmyhaystack";
+
+/*
+ * Google Find Hub (FMDN) support: the key partition may carry a trailer after the Apple keys:
+ *   [key count][count * 28 byte Apple keys]["FMDN"][20 byte EID]
+ * With both present, the tag alternates between Apple and Google on every wake-up.
+ */
+static const uint8_t FMDN_MAGIC[4] = {'F', 'M', 'D', 'N'};
+
+static uint8_t google_adv_data[29] = {
+    0x02, 0x01, 0x06,       /* Flags */
+    0x19, 0x16, 0xAA, 0xFE, /* Service data, UUID 0xFEAA (FMDN) */
+    0x41,                   /* FMDN frame type with unwanted tracking protection mode indication */
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, /* 20 byte EID */
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00,                   /* Hashed flags */
+};
 
 /** Callback function for BT events */
 static void esp_gap_cb(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *param);
@@ -161,6 +177,22 @@ static uint8_t public_key[28];
 RTC_DATA_ATTR uint8_t key_count;
 RTC_DATA_ATTR uint8_t key_index;
 RTC_DATA_ATTR uint8_t cycle = 0;
+RTC_DATA_ATTR bool has_google = false;
+RTC_DATA_ATTR bool google_turn = false;
+RTC_DATA_ATTR uint8_t google_eid[20];
+
+static void load_google_eid(void)
+{
+    uint8_t trailer[4 + sizeof(google_eid)];
+    int address = 1 + key_count * sizeof(public_key);
+    has_google = load_bytes_from_partition(trailer, sizeof(trailer), address) == ESP_OK &&
+                 memcmp(trailer, FMDN_MAGIC, sizeof(FMDN_MAGIC)) == 0;
+    if (has_google)
+    {
+        memcpy(google_eid, &trailer[4], sizeof(google_eid));
+        ESP_LOGI(LOG_TAG, "Found Google Find Hub EID");
+    }
+}
 void app_main(void)
 {
     // Uncomment for debugging. Otherwise the serial will not have enough time to connect to PC
@@ -179,24 +211,58 @@ void app_main(void)
     if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_UNDEFINED) {
         /* Start with a random index */
         key_count = get_key_count();
-        key_index = (esp_random() % key_count);
+        if (key_count == 0xFF)
+        {
+            key_count = 0; /* erased partition */
+        }
+        key_index = key_count > 0 ? (esp_random() % key_count) : 0;
+        load_google_eid();
+        if (key_count == 0 && !has_google)
+        {
+            ESP_LOGE(LOG_TAG, "No Apple key and no Google EID found, stopping.");
+            return;
+        }
         ESP_LOGI(LOG_TAG, "application initialized");
     }
 
     while (true)
     {
         esp_err_t status;
-        // Shift for keycount size + keylength * index
-        int address = 1 + (key_index * sizeof(public_key));
-        ESP_LOGI(LOG_TAG, "Loading key with index %d at address %d", key_index, address);
-        if (load_bytes_from_partition(public_key, sizeof(public_key), address) != ESP_OK)
+        bool use_google = has_google && (key_count == 0 || google_turn);
+        uint8_t *payload = adv_data;
+        size_t payload_len = sizeof(adv_data);
+        if (has_google && key_count > 0)
         {
-            ESP_LOGE(LOG_TAG, "Could not read the key, stopping.");
-            return;
+            google_turn = !google_turn; /* alternate networks on every wake-up */
         }
-        ESP_LOGI(LOG_TAG, "using key with start %02x %02x", public_key[0], public_key[1]);
-        set_addr_from_key(rnd_addr, public_key);
-        set_payload_from_key(adv_data, public_key);
+
+        if (use_google)
+        {
+            memcpy(&google_adv_data[8], google_eid, sizeof(google_eid));
+            rnd_addr[0] = google_eid[14] | 0b11000000; /* random static address from the EID */
+            rnd_addr[1] = google_eid[15];
+            rnd_addr[2] = google_eid[16];
+            rnd_addr[3] = google_eid[17];
+            rnd_addr[4] = google_eid[18];
+            rnd_addr[5] = google_eid[19];
+            payload = google_adv_data;
+            payload_len = sizeof(google_adv_data);
+            ESP_LOGI(LOG_TAG, "Sending Google Find Hub advertisement");
+        }
+        else
+        {
+            // Shift for keycount size + keylength * index
+            int address = 1 + (key_index * sizeof(public_key));
+            ESP_LOGI(LOG_TAG, "Loading key with index %d at address %d", key_index, address);
+            if (load_bytes_from_partition(public_key, sizeof(public_key), address) != ESP_OK)
+            {
+                ESP_LOGE(LOG_TAG, "Could not read the key, stopping.");
+                return;
+            }
+            ESP_LOGI(LOG_TAG, "using key with start %02x %02x", public_key[0], public_key[1]);
+            set_addr_from_key(rnd_addr, public_key);
+            set_payload_from_key(adv_data, public_key);
+        }
 
         ESP_LOGI(LOG_TAG, "using device address: %02x %02x %02x %02x %02x %02x", rnd_addr[0], rnd_addr[1], rnd_addr[2], rnd_addr[3], rnd_addr[4], rnd_addr[5]);
         // register the scan callback function to the gap module
@@ -211,7 +277,7 @@ void app_main(void)
             ESP_LOGE(LOG_TAG, "couldn't set random address: %s", esp_err_to_name(status));
             return;
         }
-        if ((esp_ble_gap_config_adv_data_raw((uint8_t *)&adv_data, sizeof(adv_data))) != ESP_OK)
+        if ((status = esp_ble_gap_config_adv_data_raw(payload, payload_len)) != ESP_OK)
         {
             ESP_LOGE(LOG_TAG, "couldn't configure BLE adv: %s", esp_err_to_name(status));
             return;
@@ -220,7 +286,11 @@ void app_main(void)
         vTaskDelay(10);
         esp_ble_gap_stop_advertising(); // Stop immediately after first beacon
 
-        if (cycle >= REUSE_CYCLES)
+        if (use_google)
+        {
+            /* Apple key rotation only counts Apple advertisements */
+        }
+        else if (cycle >= REUSE_CYCLES)
         {
             ESP_LOGI(LOG_TAG, "Max cycles %d are reached. Changing key ", cycle);
             key_index = (key_index + 1) % key_count; // Back to zero if out of range

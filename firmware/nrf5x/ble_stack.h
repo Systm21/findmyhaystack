@@ -3,6 +3,7 @@
 #include "ble.h"
 #include "ble_gap.h"
 #include "app_error.h"
+#include <stdbool.h>
 
 #ifndef uint8_t
 typedef __uint8_t uint8_t;
@@ -20,7 +21,7 @@ void init_ble();
 /**
  * setMacAddress will set the bluetooth address
  */
-void setMacAddress(uint8_t *addr);
+void setMacAddress(uint8_t *addr, bool random_static);
 
 /**
  * setAdvertisementData will set the data to be advertised

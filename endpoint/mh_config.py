@@ -60,6 +60,34 @@ def getEndpointPass():
     return config.get('Settings', 'endpoint_pass', fallback=None)
 
 
+def isAppleEnabled():
+    return config.getboolean('Settings', 'apple_enabled', fallback=True)
+
+
+def getGoogleSecretsFile():
+    return getConfigPath() + '/' + config.get('Google', 'secrets_file', fallback='google_secrets.json')
+
+
+def getGoogleHistoryFile():
+    return getConfigPath() + '/' + config.get('Google', 'history_file', fallback='google_history.json')
+
+
+def getGooglePollMinutes():
+    return config.getint('Google', 'poll_interval_minutes', fallback=15)
+
+
+def getGoogleHistoryDays():
+    return config.getint('Google', 'history_days', fallback=30)
+
+
+def getGoogleRefreshAgeSeconds():
+    return config.getint('Google', 'refresh_age_seconds', fallback=300)
+
+
+def getGoogleLocateTimeout():
+    return config.getint('Google', 'locate_timeout_seconds', fallback=30)
+
+
 def getLogLevel():
     logLevel = config.get('Settings', 'loglevel', fallback='INFO')
     return logging.getLevelName(logLevel)

@@ -40,13 +40,13 @@ void init_ble()
 /**
  * setMacAddress will set the bluetooth address
  */
-void setMacAddress(uint8_t *addr)
+void setMacAddress(uint8_t *addr, bool random_static)
 {
     ble_gap_addr_t gap_addr;
     uint32_t err_code;
 
     memcpy(gap_addr.addr, addr, sizeof(gap_addr.addr));
-    gap_addr.addr_type = BLE_GAP_ADDR_TYPE_PUBLIC;
+    gap_addr.addr_type = random_static ? BLE_GAP_ADDR_TYPE_RANDOM_STATIC : BLE_GAP_ADDR_TYPE_PUBLIC;
     err_code = sd_ble_gap_address_set(BLE_GAP_ADDR_CYCLE_MODE_NONE, &gap_addr);
     APP_ERROR_CHECK(err_code);
 }

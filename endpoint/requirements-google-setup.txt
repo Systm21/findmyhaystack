@@ -1,0 +1,5 @@
+-r requirements.txt
+# Only needed for the one-time login on a desktop computer (google_setup.py)
+undetected-chromedriver>=3.5.5
+selenium>=4.27.1
+setuptools>=75.6.0
