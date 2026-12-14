@@ -50,10 +50,14 @@ def is_rolling_registration(registration):
 
 
 def precomputed_eids(eik, pair_date, start, duration_seconds, rolling):
-    """(timestamp, 10 byte truncated EID) for every rotation window from start to start + duration."""
+    """
+    (timestamp, 10 byte truncated EID) for every rotation window from start to start + duration.
+    Windows before the pairing date do not exist (the tag's clock starts there), so a start
+    before it, e.g. the look-back for a tag paired minutes ago, begins at the pairing date.
+    """
     from FMDNCrypto.eid_generator import ROTATION_PERIOD, generate_eid
     static_eid = None if rolling else generate_eid(eik, 0)
-    offset = start - pair_date
+    offset = max(0, start - pair_date)
     offset -= offset % ROTATION_PERIOD
     end = start - pair_date + int(duration_seconds)
     result = []

@@ -137,6 +137,18 @@ def test_precomputed_eids_static_and_rolling():
     assert rolling[0][0] <= pair + 5000 < rolling[1][0]
 
 
+def test_precomputed_eids_start_before_pairing():
+    # look-back of a tag paired a minute ago: must not compute EIDs for negative tag times
+    from FMDNCrypto.eid_generator import generate_eid
+    eik = os.urandom(32)
+    pair = 1_700_000_000
+    for rolling in (False, True):
+        eids = google_service.precomputed_eids(eik, pair, pair + 60 - 24 * 3600, 24 * 3600 + 4 * 1024, rolling)
+        assert eids[0] == (pair, generate_eid(eik, 0)[:10])
+        assert all(t >= pair for t, _ in eids)
+        assert eids[-1][0] >= pair + 60 + 4 * 1024 - 1024
+
+
 def _rolling_update(eik, pair_date, report_time, tag_offset):
     from FMDNCrypto.eid_generator import generate_eid
     from FMDNCrypto.foreign_tracker_cryptor import encrypt
