@@ -17,7 +17,7 @@ The easiest way to set it up is [FindMyHaystack Studio](../../studio/README.md) 
 advertisement is sent every 200 ms by default (before v0.2.5: every 2 s, which Android phones rarely picked up).
 `--google-interval MS` (100–10000) or the Studio's *Battery* section sets other values; the Studio also shows an
 estimated battery life. Roughly, with Apple + Google on an nRF51: 200 ms ≈ 37 µA on average, about 2½ years on a CR2477
-or 5 months on a CR2032.
+or about 7 months on a CR2032.
 
 **Rolling keys** (firmware v0.2+):
 
