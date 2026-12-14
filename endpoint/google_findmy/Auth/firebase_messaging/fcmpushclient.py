@@ -100,6 +100,21 @@ class ErrorType(Enum):
     NOTIFY = 4
 
 
+def _b64decode_padded(value: str) -> bytes:
+    """URL-safe base64 with or without padding (findmyhaystack)."""
+    value = value.strip()
+    return urlsafe_b64decode((value + "=" * (-len(value) % 4)).encode("ascii"))
+
+
+def _header_param(header: str, name: str) -> str:
+    """Value of name=... in a Crypto-Key/Encryption header such as "dh=abc;p256ecdsa=def"."""
+    for part in header.replace(",", ";").split(";"):
+        key, _, value = part.strip().partition("=")
+        if key.strip().lower() == name:
+            return value.strip()
+    raise RuntimeError(f"no {name}= in header {header!r}")
+
+
 class FcmPushClientRunState(Enum):
     CREATED = (1,)
     STARTING_TASKS = (2,)
@@ -402,8 +417,8 @@ class FcmPushClient:  # pylint:disable=too-many-instance-attributes
         salt_str: str,
         raw_data: bytes,
     ) -> bytes:
-        crypto_key = urlsafe_b64decode(crypto_key_str.encode("ascii"))
-        salt = urlsafe_b64decode(salt_str.encode("ascii"))
+        crypto_key = _b64decode_padded(crypto_key_str)
+        salt = _b64decode_padded(salt_str)
         der_data_str = credentials["keys"]["private"]
         der_data = urlsafe_b64decode(der_data_str.encode("ascii") + b"========")
         secret_str = credentials["keys"]["secret"]
@@ -449,8 +464,9 @@ class FcmPushClient:  # pylint:disable=too-many-instance-attributes
         ):
             # The deleted_messages message does not contain data.
             return
-        crypto_key = self._app_data_by_key(msg, "crypto-key")[3:]  # strip dh=
-        salt = self._app_data_by_key(msg, "encryption")[5:]  # strip salt=
+        # findmyhaystack: the headers may carry more parameters ("dh=...;p256ecdsa=...")
+        crypto_key = _header_param(self._app_data_by_key(msg, "crypto-key"), "dh")
+        salt = _header_param(self._app_data_by_key(msg, "encryption"), "salt")
         subtype = self._app_data_by_key(msg, "subtype")
         if TYPE_CHECKING:
             assert self.credentials
@@ -623,7 +639,10 @@ class FcmPushClient:  # pylint:disable=too-many-instance-attributes
             return
 
         if isinstance(msg, DataMessageStanza):
-            self._handle_data_message(msg)
+            try:
+                self._handle_data_message(msg)
+            except Exception:  # findmyhaystack: one bad message must not stop the listener
+                _logger.warning("Could not handle FCM data message %s", msg.persistent_id, exc_info=True)
             self.persistent_ids.append(msg.persistent_id)
             if self.config.send_selective_acknowledgements:
                 await self._send_selective_ack(msg.persistent_id)

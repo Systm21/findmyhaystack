@@ -58,6 +58,14 @@ class FcmReceiver:
         return self.credentials['fcm']['registration']['token']
 
 
+    def ensure_listening(self):
+        """findmyhaystack: restart the push client if it stopped (e.g. after an unexpected error)."""
+        from Auth.firebase_messaging.fcmpushclient import FcmPushClientRunState
+        if self._listening and self._loop and self.pc.run_state in (
+                FcmPushClientRunState.STOPPING, FcmPushClientRunState.STOPPED):
+            print("[FCMReceiver] Listener stopped, restarting...")
+            asyncio.run_coroutine_threadsafe(self.pc.start(), self._loop)
+
     def stop_listening(self):
         if self._loop and self._loop.is_running():
             asyncio.run_coroutine_threadsafe(self.pc.stop(), self._loop)

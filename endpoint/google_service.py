@@ -318,9 +318,10 @@ class GoogleFindMyService:
 
     def _ensure_fcm(self):
         with self._fcm_lock:
-            if self._fcm_registered:
-                return
             from Auth.fcm_receiver import FcmReceiver
+            if self._fcm_registered:
+                FcmReceiver().ensure_listening()
+                return
             self._fcm_token = FcmReceiver().register_for_location_updates(self._on_fcm_message)
             self._fcm_registered = True
 
