@@ -396,6 +396,23 @@ details[open] .chev { transform: rotate(90deg); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(14px) scale(0.96); } }
 @keyframes toast-out { to { opacity: 0; transform: translateY(8px) scale(0.98); } }
 
+/* hardware help: a small material card, anchored to the hovered choice */
+.tip {
+  position: fixed; z-index: 70; width: 300px; padding: 12px 14px 13px; border-radius: 12px; pointer-events: none;
+  background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: blur(30px) saturate(180%);
+  box-shadow: var(--shadow-lg); border: 1px solid color-mix(in srgb, var(--label) 8%, transparent);
+  opacity: 0; transform: scale(0.96) translateY(-4px); filter: blur(3px);
+  transition: opacity 180ms var(--spring), transform 260ms var(--spring), filter 180ms var(--spring);
+}
+.tip.show { opacity: 1; transform: none; filter: none; }
+.tip-title { font-weight: 600; font-size: 0.9rem; letter-spacing: -0.005em; margin-bottom: 3px; }
+.tip-text { font-size: 0.82rem; color: var(--label-2); line-height: 1.4; }
+.tip-text.muted { margin-top: 8px; color: var(--label-3); }
+.tip-label { margin: 9px 0 3px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--label-3); }
+.tip-list { margin: 0; padding-left: 16px; font-size: 0.84rem; line-height: 1.45; }
+
+.value-big { font-weight: 600; font-size: 0.98rem; letter-spacing: -0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
 /* ------------------------------------------------------------------ accessibility */
 
 :focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
@@ -407,16 +424,16 @@ details[open] .chev { transform: rotate(90deg); }
   @keyframes fade { from { opacity: 0; } }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .sidebar, .page-head, .sheet, .toast { backdrop-filter: none; }
+  .sidebar, .page-head, .sheet, .toast, .tip { backdrop-filter: none; }
   .sidebar { background: #E5E5EA; }
   .page-head { background: var(--bg); mask-image: none; }
-  .sheet, .toast { background: var(--surface); }
+  .sheet, .toast, .tip { background: var(--surface); }
 }
 @media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
   .sidebar { background: #1C1C1E; }
 }
 @media (prefers-contrast: more) {
-  .group, .sheet, .step { border: 1px solid var(--label-3); }
+  .group, .sheet, .step, .tip { border: 1px solid var(--label-3); }
   .row + .row::before { background: var(--label-3); }
 }
 @media (max-width: 980px) {

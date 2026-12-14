@@ -5,6 +5,34 @@
   const COLORS = ['#0A84FF', '#30D158', '#FF9F0A', '#FF375F', '#BF5AF2', '#64D2FF', '#FFD60A', '#8E8E93'];
   const INTERVALS = [15, 30, 60, 120, 240];
   const REPO = 'https://github.com/supaeasy/findmyhaystack';
+
+  // Shown when hovering or focusing a hardware choice
+  const HW_HELP = {
+    nrf51: {
+      title: 'nRF51 – most cheap iBeacons',
+      chip: 'Nordic nRF51822 (256 kB flash). Tested.',
+      examples: ['YJ-15044 waterproof beacon (CR2477)', 'Round iBeacon tags and key fobs with a CR2032', 'Boards sold as “nRF51822 iBeacon” or “BLE 4.0 beacon”'],
+      how: 'Flashed with an ST-Link V2 over SWD (SWDIO, SWCLK, GND, 3.3 V).',
+    },
+    nrf52: {
+      title: 'nRF52 – newer Nordic beacons',
+      chip: 'Nordic nRF52832 only (not nRF52810 or nRF52840). Builds, but not tested on hardware yet.',
+      examples: ['nRF52832 beacons and tags (e.g. Holyiot)', 'nRF52832 modules such as Ebyte E73-2G4M04S1B', 'Nordic nRF52 DK'],
+      how: 'Flashed with an ST-Link V2 over SWD, like the nRF51.',
+    },
+    esp32: {
+      title: 'ESP32 – development boards',
+      chip: 'Classic ESP32 only (ESP32-WROOM-32 / -WROVER), not S2, S3 or C3.',
+      examples: ['ESP32 DevKitC', 'NodeMCU-32S', 'Any board with an ESP32-WROOM-32 module'],
+      how: 'Flashed over USB. Wakes up once a minute and sends briefly – needs far more power than a beacon, no rolling Google IDs.',
+    },
+  };
+
+  // Rough power model for the battery estimate: charge per advertising event (µC) and sleep current (µA)
+  const CHIP_POWER = { nrf51: { event: 12, sleep: 4 }, nrf52: { event: 7, sleep: 3 } };
+  const BATTERY_LABEL = { CR2032: 'CR2032 coin cell', CR2450: 'CR2450 coin cell', CR2477: 'CR2477 coin cell', '2xAAA': '2 × AAA', '2xAA': '2 × AA' };
+  const USABLE_CAPACITY = 0.8;  // share of the nominal capacity a tag can really use
+  const SHELF_LIFE_YEARS = 7;    // lithium cells lose their charge on the shelf anyway
   const DOCKER_CP = 'docker cp google_secrets.json findmyhaystack:/app/endpoint/data/google_secrets.json\ndocker restart findmyhaystack';
 
   const ICON = {
@@ -22,6 +50,8 @@
     save: '<svg viewBox="0 0 24 24"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>',
     chevron: '<svg class="chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M4.5 6.5h15M9.5 6.5V4.5h5v2M6.5 6.5l1 13h9l1-13"/></svg>',
+    battery: '<svg viewBox="0 0 24 24"><rect x="2.5" y="7" width="16.5" height="10" rx="2.5"/><path d="M21.5 10.5v3"/><path d="M5.5 10v4M8.5 10v4"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg>',
     refresh: '<svg viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 0 0 5.6 6.6L4 8.5M4 4v4.5h4.5M4 12.5a8 8 0 0 0 14.4 4.9l1.6-1.9M20 20v-4.5h-4.5"/></svg>',
   };
 
@@ -106,6 +136,7 @@
   // ------------------------------------------------------------------ views
 
   function renderView(animate = false) {
+    hideTip();
     const view = $('#view');
     const html = {
       home: viewHome, new: viewNew, tag: viewTag, google: viewGoogle, help: viewHelp,
@@ -160,7 +191,7 @@
     const d = S.draft;
     const st = S.state;
     const hw = Object.entries(st.hardware).map(([k, label]) =>
-      `<button data-action="hardware" data-value="${k}" class="${d.hardware === k ? 'on' : ''}">${esc(label.replace(' (iBeacon)', ''))}</button>`).join('');
+      `<button data-action="hardware" data-value="${k}" data-help="${k}" class="${d.hardware === k ? 'on' : ''}">${esc(label.replace(' (iBeacon)', ''))}</button>`).join('');
     const espRolling = d.hardware === 'esp32';
     if (espRolling) d.google.rolling = false;
     const task = S.tasks['create-tag'];
@@ -172,7 +203,7 @@
       <div class="row"><div class="row-text"><div class="row-title">Color</div></div>
         <div class="swatches">${COLORS.map((c) => `<button class="swatch ${d.color === c ? 'on' : ''}" style="background:${c}" data-action="color" data-value="${c}" aria-label="Color ${c}"></button>`).join('')}</div></div>
       <div class="row"><div class="row-text"><div class="row-title">Hardware</div>
-        <div class="row-detail">${d.hardware === 'esp32' ? 'Flashed over USB' : 'Flashed with an ST-Link programmer'}</div></div>
+        <div class="row-detail">${esc(HW_HELP[d.hardware].title)} · hover a choice for examples</div></div>
         <div class="segmented" role="radiogroup">${hw}</div></div>`;
 
     const a = d.apple;
@@ -229,6 +260,65 @@
     return h < 48 ? `${Math.round(h * 10) / 10} hours` : `${Math.round(h / 24 * 10) / 10} days`;
   }
 
+  // battery estimate ----------------------------------------------------
+
+  /** Average current in µA and runtime in days for a tag with the given Google interval and battery. */
+  function estimate(tag, googleInterval, battery) {
+    const chip = CHIP_POWER[tag.hardware];
+    const capacity = S.state.batteries[battery];
+    if (!chip || !capacity) return null;
+    const both = !!tag.apple && !!tag.google;
+    let current = chip.sleep;
+    if (tag.apple) current += (both ? 0.5 : 1) * chip.event / (both ? 2 : 5);
+    if (tag.google) current += (both ? 0.5 : 1) * chip.event / (googleInterval / 1000);
+    const days = capacity * USABLE_CAPACITY * 1000 / current / 24;
+    return { current, days };
+  }
+
+  function lifeText(days) {
+    const years = days / 365;
+    if (years >= SHELF_LIFE_YEARS) return `${SHELF_LIFE_YEARS}+ years`;
+    if (years >= 2) return `about ${Math.round(years * 2) / 2} years`.replace('.5', '½');
+    if (years >= 1) return `about ${Math.round(years * 10) / 10} years`;
+    const months = days / 30.4;
+    return months >= 2 ? `about ${Math.round(months)} months` : `about ${Math.round(days / 7)} weeks`;
+  }
+
+  function intervalText(ms) {
+    return ms < 1000 ? `${ms} ms` : `${ms / 1000} s`;
+  }
+
+  // hardware help popover ---------------------------------------------------
+
+  function hwHelpHtml(key) {
+    const h = HW_HELP[key];
+    if (!h) return '';
+    return `<div class="tip-title">${esc(h.title)}</div>
+      <div class="tip-text">${esc(h.chip)}</div>
+      <div class="tip-label">For example</div>
+      <ul class="tip-list">${h.examples.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>
+      <div class="tip-text muted">${esc(h.how)}</div>`;
+  }
+
+  function showTip(el) {
+    const tip = $('#tip');
+    tip.innerHTML = hwHelpHtml(el.dataset.help);
+    const r = el.getBoundingClientRect();
+    const width = 300;
+    const left = Math.max(12, Math.min(window.innerWidth - width - 12, r.left + r.width / 2 - width / 2));
+    tip.style.left = `${left}px`;
+    tip.style.top = `${r.bottom + 10}px`;
+    tip.style.transformOrigin = `${r.left + r.width / 2 - left}px -10px`;
+    tip.hidden = false;
+    requestAnimationFrame(() => tip.classList.add('show'));
+  }
+
+  function hideTip() {
+    const tip = $('#tip');
+    tip.classList.remove('show');
+    tip.hidden = true;
+  }
+
   // tag -----------------------------------------------------------------
 
   function viewTag() {
@@ -266,6 +356,32 @@
         <select class="select" data-action="port">${S.ports.length ? S.ports.map((p) => `<option value="${esc(p.device)}" ${S.port === p.device ? 'selected' : ''}>${esc(p.device)} – ${esc(p.description)}</option>`).join('') : '<option value="">No port found</option>'}</select>
         <button class="btn plain" data-action="ports" aria-label="Search again">${ICON.refresh}</button></div>`;
 
+    const power = t.power || { googleInterval: 200, battery: 'CR2032' };
+    let powerBody = '';
+    let powerFooter = '';
+    if (nrf) {
+      const est = estimate(t, power.googleInterval, power.battery);
+      const pending = t.flashed && t.google && t.flashedPower && t.flashedPower.googleInterval !== power.googleInterval;
+      powerBody = `
+      <div class="row"><span class="row-icon neutral">${ICON.battery}</span><div class="row-text"><div class="row-title">Battery</div></div>
+        <select class="select" data-action="battery">${Object.keys(st.batteries).map((b) => `<option value="${b}" ${power.battery === b ? 'selected' : ''}>${esc(BATTERY_LABEL[b] || b)} · ${st.batteries[b]} mAh</option>`).join('')}</select></div>
+      ${t.google ? `
+      <div class="row"><span class="row-icon google">${ICON.google}</span><div class="row-text"><div class="row-title">Google sends every</div>
+        <div class="row-detail">Shorter is found more often by Android phones</div></div>
+        <select class="select" data-action="google-interval">${st.googleIntervals.map((ms) => {
+          const e = estimate(t, ms, power.battery);
+          return `<option value="${ms}" ${power.googleInterval === ms ? 'selected' : ''}>${intervalText(ms)}${ms === 200 ? ' (recommended)' : ''} · ${e ? lifeText(e.days) : ''}</option>`;
+        }).join('')}</select></div>` : ''}
+      <div class="row"><span class="row-icon blue">${ICON.clock}</span><div class="row-text"><div class="row-title">Estimated battery life</div>
+        <div class="row-detail">${est ? `≈ ${est.current < 10 ? est.current.toFixed(1) : Math.round(est.current)} µA on average${t.apple ? ` · Apple every ${t.google ? 2 : 5} s` : ''}${t.google ? ` · Google every ${intervalText(power.googleInterval)}` : ''}` : ''}</div></div>
+        <span class="value-big">${est ? esc(lifeText(est.days)) : '–'}</span></div>
+      ${pending ? `<div class="callout">${ICON.warn}<div>The tag still sends Google every ${intervalText(t.flashedPower.googleInterval)}. Flash it again to apply ${intervalText(power.googleInterval)} – the keys stay the same.</div></div>` : ''}`;
+      powerFooter = `A rough estimate from typical ${t.hardware === 'nrf52' ? 'nRF52832' : 'nRF51822'} currents and ${Math.round(USABLE_CAPACITY * 100)} % of the nominal capacity. Cold, old cells and the battery's own aging shorten it. Changes take effect with the next flashing.`;
+    } else {
+      powerBody = `<div class="row"><span class="row-icon neutral">${ICON.battery}</span><div class="row-text"><div class="row-title">Power</div>
+        <div class="row-detail">The ESP32 wakes up once a minute, sends briefly and sleeps again. Its interval is fixed, and battery life depends too much on the board to estimate it.</div></div></div>`;
+    }
+
     const flashBody = `${wiring}
       ${!fwOk ? `<div class="callout">${ICON.warn}<div>The ${esc(st.hardware[t.hardware])} firmware is missing in this build. Use the Windows build from the release page.</div></div>` : ''}
       ${nrf && !st.firmware.openocd ? `<div class="callout">${ICON.warn}<div>OpenOCD was not found. It comes with the Windows build; on macOS/Linux install it (e.g. <span class="mono">brew install open-ocd</span>).</div></div>` : ''}
@@ -298,6 +414,7 @@
       <div class="row sub"><span class="row-icon" aria-hidden="true"></span><div class="row-text"><div class="row-detail">${t.google.rolling ? 'Rolling: the ID changes every 1024 seconds' : `ID <span class="mono">${esc(t.google.eid || '')}</span>`}</div></div></div>` : '';
 
     return `${pageHead(esc(t.name), sub, t.color)}
+      ${section('Battery', powerBody, powerFooter)}
       ${section('Flash', flashBody, flashFooter, 1)}
       ${section('Add to the app', appBody, appFooter, 2)}
       ${section('Keys', appleKeys + googleKeys)}
@@ -501,6 +618,14 @@
       }
       // tag
       case 'port': S.port = el.value; return;
+      case 'battery':
+      case 'google-interval': {
+        const opts = action === 'battery' ? { battery: el.value } : { googleInterval: Number(el.value) };
+        const res = await api().set_power(t.id, opts);
+        if (!res.ok) { toast(res.error, 'error'); return; }
+        await refresh();
+        break;
+      }
       case 'ports': loadPorts(); return;
       case 'check': {
         const res = await api().check_programmer(t.hardware);
@@ -595,7 +720,18 @@
     const el = ev.target.closest('[data-action="name"]');
     if (el) handleAction(el, ev);
   });
+  document.addEventListener('pointerover', (ev) => {
+    const el = ev.target.closest('[data-help]');
+    if (el && ev.pointerType !== 'touch') showTip(el);
+  });
+  document.addEventListener('pointerout', (ev) => {
+    const el = ev.target.closest('[data-help]');
+    if (el && !el.contains(ev.relatedTarget)) hideTip();
+  });
+  document.addEventListener('focusin', (ev) => { const el = ev.target.closest('[data-help]'); if (el && el.matches(':focus-visible')) showTip(el); });
+  document.addEventListener('focusout', (ev) => { if (ev.target.closest('[data-help]')) hideTip(); });
   document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') hideTip();
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'n') { ev.preventDefault(); navigate('new'); }
     if (ev.key === 'Enter' && ev.target.matches('[data-action="name"]')) { $('[data-action="create"]')?.click(); }
   });

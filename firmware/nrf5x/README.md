@@ -9,9 +9,15 @@ The easiest way to set it up is [FindMyHaystack Studio](../../studio/README.md) 
 | Keys flashed | Behaviour |
 |---|---|
 | Apple only | Apple advertisement every 5 s; with several keys the next one every 30 minutes (or as set) |
-| Google only, fixed ID | Find Hub advertisement every 5 s, no timer at all (lowest power) |
+| Google only, fixed ID | Find Hub advertisement every 200 ms (or as set), no timer at all |
 | Google only, rolling IDs | as above, plus a new ID every 1024 s computed on the tag |
-| Apple + Google | switches network every 10 s and advertises every 2 s |
+| Apple + Google | switches network every 10 s; Apple every 2 s, Google every 200 ms (or as set) |
+
+**Google advertising interval** (firmware v0.2.5+): Android phones scan far less often than iPhones, so the Find Hub
+advertisement is sent every 200 ms by default (before v0.2.5: every 2 s, which Android phones rarely picked up).
+`--google-interval MS` (100–10000) or the Studio's *Battery* section sets other values; the Studio also shows an
+estimated battery life. Roughly, with Apple + Google on an nRF51: 200 ms ≈ 37 µA on average, about 2½ years on a CR2477
+or 5 months on a CR2032.
 
 **Rolling keys** (firmware v0.2+):
 

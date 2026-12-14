@@ -26,8 +26,11 @@
 #include "battery.h"
 #include "nrf_soc.h"
 
-#define ADVERTISING_INTERVAL 5000            // advertising interval in milliseconds (one network)
-#define ADVERTISING_INTERVAL_DUAL 2000       // shorter interval while alternating, so each network gets several packets per window
+#define ADVERTISING_INTERVAL 5000            // Apple advertising interval in milliseconds (Apple only)
+#define ADVERTISING_INTERVAL_DUAL 2000       // Apple interval while alternating, so it gets several packets per window
+#define DEFAULT_GOOGLE_INTERVAL_MS 200       // Google advertising interval (if not patched); Android scans far less than iPhones
+#define MIN_GOOGLE_INTERVAL_MS 100           // lowest interval for non-connectable advertising (BLE 4.x)
+#define MAX_GOOGLE_INTERVAL_MS 10000
 #define NETWORK_SWITCH_INTERVAL_SECONDS 10   // how long each network is advertised before switching
 #define IDLE_TICK_INTERVAL_SECONDS 60        // timer period if only one network is used
 #define DEFAULT_KEY_CHANGE_INTERVAL_MINUTES 30 // how often to rotate to the next Apple key (if not patched)
@@ -72,12 +75,14 @@ static const volatile char google_eid[FINDHUB_EID_LENGTH] __attribute__((nonstri
  *   18..19  Apple key change interval in minutes (0 = default)
  *   20..23  Google time counter (seconds since pairing) at the time of flashing
  *   24..55  Google identity key (EIK), rolling mode only
- *   56..63  reserved
+ *   56..57  Google advertising interval in milliseconds (0 = DEFAULT_GOOGLE_INTERVAL_MS)
+ *   58..63  reserved
  */
 #define CFG_FLAGS 16
 #define CFG_APPLE_INTERVAL 18
 #define CFG_GOOGLE_COUNTER 20
 #define CFG_GOOGLE_EIK 24
+#define CFG_GOOGLE_INTERVAL 56
 #define CFG_FLAG_GOOGLE_ROLLING 0x01
 static const volatile uint8_t fmh_config[64] __attribute__((aligned(4))) IN_FLASH("fmh_config") = "FMH_CONFIG_V1!!!";
 
@@ -105,6 +110,7 @@ static uint8_t google_adv[31];
 static uint8_t google_adv_len = 0;
 
 static uint32_t key_change_seconds = DEFAULT_KEY_CHANGE_INTERVAL_MINUTES * 60;
+static uint32_t google_interval_ms = DEFAULT_GOOGLE_INTERVAL_MS;
 static uint32_t tick_seconds = 0;
 static uint32_t seconds_since_key_change = 0;
 static uint32_t seconds_since_battery_update = 0;
@@ -240,7 +246,14 @@ static void advertise_current_network(void)
         setAdvertisementData(apple_adv, apple_adv_len);
     }
 
-    startAdvertisement((apple_enabled && google_enabled) ? ADVERTISING_INTERVAL_DUAL : ADVERTISING_INTERVAL);
+    if (current_network == NETWORK_GOOGLE)
+    {
+        startAdvertisement(google_interval_ms);
+    }
+    else
+    {
+        startAdvertisement(google_enabled ? ADVERTISING_INTERVAL_DUAL : ADVERTISING_INTERVAL);
+    }
 }
 
 /* Timer interrupt: only counts, the work is done in the main loop */
@@ -305,6 +318,14 @@ int main(void)
     apple_enabled = !apple_key_is_placeholder();
     google_rolling = (fmh_config[CFG_FLAGS] & CFG_FLAG_GOOGLE_ROLLING) != 0;
     google_enabled = google_rolling || !google_eid_is_placeholder();
+    if (cfg_u16(CFG_GOOGLE_INTERVAL) > 0)
+    {
+        google_interval_ms = cfg_u16(CFG_GOOGLE_INTERVAL);
+        if (google_interval_ms < MIN_GOOGLE_INTERVAL_MS)
+            google_interval_ms = MIN_GOOGLE_INTERVAL_MS;
+        if (google_interval_ms > MAX_GOOGLE_INTERVAL_MS)
+            google_interval_ms = MAX_GOOGLE_INTERVAL_MS;
+    }
 
     if (apple_enabled)
     {

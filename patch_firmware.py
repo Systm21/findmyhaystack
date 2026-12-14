@@ -19,6 +19,9 @@ Leave out the Apple or the Google part for a single-network tag.
 The Google key comes from the app (Accessory > Google Find Hub > Register new tag)
 or from 'python endpoint/google_setup.py --register NAME'.
 
+Google advertising interval (nRF51/nRF52 only): --google-interval MS, default 200 ms.
+Android phones scan much less than iPhones, so Google needs a shorter interval than Apple (2 s).
+
 Rolling keys (nRF51/nRF52 only):
 
   * Apple: pass several keys (keyfile with -n > 1 or --apple-key several times); the tag switches
@@ -46,6 +49,8 @@ MAX_APPLE_KEYS_NRF = 50
 GOOGLE_EID_LEN = 20
 GOOGLE_EIK_LEN = 32
 CONFIG_FLAG_GOOGLE_ROLLING = 0x01
+GOOGLE_INTERVALS_MS = (100, 200, 500, 1000, 2000)  # offered by the Studio; the firmware accepts 100..10000
+DEFAULT_GOOGLE_INTERVAL_MS = 200
 ESP32_KEY_PARTITION_OFFSET = 0x110000
 
 
@@ -102,13 +107,14 @@ def _find_unique(data, marker, what):
 
 
 def patch_nrf_firmware(firmware, apple_keys=(), apple_interval_minutes=0, google_eid=None,
-                       google_eik=None, google_pair_date=None, now=None):
+                       google_eik=None, google_pair_date=None, now=None, google_interval_ms=None):
     """
     Returns a patched copy of an nRF51/nRF52 firmware image and a list of log lines.
 
     apple_keys:      list of 28 byte Apple advertisement keys (rotated in this order)
     google_eid:      20 byte static EID, or
     google_eik/google_pair_date: identity key and pairing date (unix time) for rolling EIDs
+    google_interval_ms: how often the Google advertisement is sent (100..10000, None = firmware default 200)
     """
     firmware = bytearray(firmware)
     log = []
@@ -130,7 +136,11 @@ def patch_nrf_firmware(firmware, apple_keys=(), apple_interval_minutes=0, google
     interval = int(apple_interval_minutes or 0)
     if not 0 <= interval <= 0xFFFF:
         raise PatchError('The Apple key interval must be between 1 and 65535 minutes')
-    if google_eik is not None or (interval and len(apple_keys) > 1):
+    google_interval = int(google_interval_ms or 0)
+    if google_interval and not 100 <= google_interval <= 10000:
+        raise PatchError('The Google advertising interval must be between 100 and 10000 ms')
+    google_used = google_eid is not None or google_eik is not None
+    if google_eik is not None or (interval and len(apple_keys) > 1) or (google_interval and google_used):
         try:
             config_offset = _find_unique(firmware, CONFIG_MARKER, 'Settings')
         except PatchError:
@@ -150,7 +160,10 @@ def patch_nrf_firmware(firmware, apple_keys=(), apple_interval_minutes=0, google
             log.append(f'Google Find Hub: rolling EIDs, clock set to {counter} s after pairing')
         if interval and len(apple_keys) > 1:
             log.append(f'Apple Find My: switching keys every {interval} minutes')
-        settings = struct.pack('<BBHI', flags, 0, interval, counter) + eik
+        if google_interval and google_used:
+            log.append(f'Google Find Hub: advertising every {google_interval} ms')
+        settings = struct.pack('<BBHI', flags, 0, interval, counter) + eik + \
+            struct.pack('<H', google_interval if google_used else 0)
         start = config_offset + len(CONFIG_MARKER)
         firmware[start:start + len(settings)] = settings
     return bytes(firmware), log
@@ -183,7 +196,8 @@ def _cli_nrf(args):
         apple_interval_minutes=args.apple_interval or 0,
         google_eid=parse_google_eid(args.google) if args.google else None,
         google_eik=parse_google_eik(args.google_eik) if args.google_eik else None,
-        google_pair_date=args.google_pair_date)
+        google_pair_date=args.google_pair_date,
+        google_interval_ms=args.google_interval)
     for line in log:
         print(line)
     out = args.output or os.path.splitext(args.firmware)[0] + '_patched.bin'
@@ -223,6 +237,9 @@ def main():
         p.add_argument('--google-eik', metavar='HEX', help='Google identity key of a rolling tag (64 hex characters)')
         p.add_argument('--google-pair-date', metavar='UNIX_TIME', type=int,
                        help='pairing date of the rolling Google tag')
+        p.add_argument('--google-interval', metavar='MS', type=int,
+                       help='nRF only: send the Google advertisement every MS milliseconds '
+                            '(100-10000, default 200; shorter = found more often, battery runs out sooner)')
         p.add_argument('-o', '--output', help='output file')
     args = parser.parse_args()
     if not args.apple and not args.apple_key and not args.google and not args.google_eik:

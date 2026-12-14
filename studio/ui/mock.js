@@ -13,6 +13,8 @@
     platform: 'win32',
     hardware: { nrf51: 'nRF51 (iBeacon)', nrf52: 'nRF52', esp32: 'ESP32' },
     firmware: { nrf51: true, nrf52: true, esp32: true, openocd: true },
+    batteries: { CR2032: 225, CR2450: 620, CR2477: 1000, '2xAAA': 1000, '2xAA': 2500 },
+    googleIntervals: [100, 200, 500, 1000, 2000],
     google: { signedIn: location.search.includes('google'), account: 'you@example.com' },
     tags: [],
     dataDir: 'C:\\Users\\you\\AppData\\Roaming\\FindMyHaystack Studio',
@@ -20,6 +22,7 @@
   if (location.search.includes('tags')) {
     state.tags.push({
       id: 't1', name: 'Keys', color: '#30D158', hardware: 'nrf51', created: 1765600000, flashed: 1765610000,
+      power: { googleInterval: 200, battery: 'CR2477' }, flashedPower: { googleInterval: 2000 },
       apple: { count: 12, rolling: true, interval: 30, keys: Array.from({ length: 12 }, () => ({ public: rnd(28), hashed: rnd(32) })) },
       google: { id: 'a1b2c3d4-1234-5678-9abc-def012345678', rolling: true, eid: null, pairDate: 1765600000 },
     });
@@ -45,6 +48,7 @@
       create_tag: async (o) => {
         const tag = {
           id: 't' + Date.now(), name: o.name || 'My tag', color: o.color, hardware: o.hardware, created: Date.now() / 1000, flashed: null,
+          power: { googleInterval: 200, battery: 'CR2032' }, flashedPower: null,
           apple: o.apple.enabled ? { count: o.apple.rolling ? o.apple.count : 1, rolling: o.apple.rolling, interval: o.apple.rolling ? o.apple.interval : 0, keys: [] } : null,
           google: o.google.enabled ? { id: crypto.randomUUID(), rolling: o.google.rolling, eid: o.google.rolling ? null : hex(20), pairDate: Date.now() / 1000 } : null,
         };
@@ -53,6 +57,11 @@
         setTimeout(() => state.tags.push(tag), 1000);
         return { ok: true };
       },
+      set_power: async (id, o) => {
+        const t = state.tags.find((x) => x.id === id);
+        t.power = { ...(t.power || { googleInterval: 200, battery: 'CR2032' }), ...o };
+        return { ok: true, tag: t };
+      },
       delete_tag: async (id) => { state.tags = state.tags.filter((t) => t.id !== id); return { ok: true }; },
       export_app_file: async () => ({ ok: true, path: 'Keys.json' }),
       save_firmware: async () => ({ ok: true, path: 'nrf51_keys.bin' }),
@@ -60,7 +69,7 @@
       flash_tag: async (id) => {
         const t = state.tags.find((x) => x.id === id);
         task('flash', ['Apple Find My: 12 key(s) written at offset 129108', 'Google Find Hub: rolling EIDs, clock set to 812 s after pairing', 'Erasing the chip and writing the firmware …', '** Programming Finished **', '** Verified OK **', 'Done – the tag is advertising now.'], t);
-        setTimeout(() => { t.flashed = Date.now() / 1000; }, 2500);
+        setTimeout(() => { t.flashed = Date.now() / 1000; t.flashedPower = { googleInterval: (t.power || {}).googleInterval || 200 }; }, 2500);
         return { ok: true };
       },
     },

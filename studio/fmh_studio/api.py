@@ -120,6 +120,8 @@ class Api:
             'version': VERSION,
             'platform': sys.platform,
             'hardware': HARDWARE,
+            'batteries': flasher.BATTERIES,
+            'googleIntervals': flasher.GOOGLE_INTERVALS_MS,
             'firmware': flasher.firmware_status(),
             'google': google_status,
             'tags': [_public_tag(t) for t in self._store.all()],
@@ -213,6 +215,22 @@ class Api:
             return _public_tag(tag)
         return self._task('create-tag', work)
 
+    def set_power(self, tag_id, options):
+        """options: {googleInterval (ms), battery}. Takes effect with the next flashing."""
+        tag = self._store.get(tag_id)
+        if not tag:
+            return {'ok': False, 'error': 'Tag not found.'}
+        power = flasher.power_settings(tag)
+        interval = int(options.get('googleInterval', power['googleInterval']))
+        battery = options.get('battery', power['battery'])
+        if interval not in flasher.GOOGLE_INTERVALS_MS:
+            return {'ok': False, 'error': 'Unsupported interval.'}
+        if battery not in flasher.BATTERIES:
+            return {'ok': False, 'error': 'Unknown battery.'}
+        tag['power'] = {'googleInterval': interval, 'battery': battery}
+        self._store.save(tag)
+        return {'ok': True, 'tag': _public_tag(tag)}
+
     def delete_tag(self, tag_id):
         self._store.delete(tag_id)
         return {'ok': True}
@@ -283,6 +301,7 @@ class Api:
             else:
                 flasher.flash_nrf(tag, log)
             tag['flashed'] = int(time.time())
+            tag['flashedPower'] = {'googleInterval': flasher.power_settings(tag)['googleInterval']}
             self._store.save(tag)
             log('Done – the tag is advertising now.')
             return _public_tag(tag)
@@ -300,6 +319,8 @@ def _public_tag(tag):
         'hardware': tag['hardware'],
         'created': tag.get('created'),
         'flashed': tag.get('flashed'),
+        'power': flasher.power_settings(tag),
+        'flashedPower': tag.get('flashedPower') or (flasher.LEGACY_FLASHED_POWER if tag.get('flashed') else None),
         'apple': apple and {
             'count': len(apple['keys']),
             'rolling': apple.get('rolling', False),

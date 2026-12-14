@@ -42,6 +42,25 @@ def _apple_keys(tag):
     return [base64.b64decode(k['public']) for k in ((tag.get('apple') or {}).get('keys') or [])]
 
 
+# Battery choices of the Studio (nominal capacity in mAh) and the Google intervals it offers
+BATTERIES = {'CR2032': 225, 'CR2450': 620, 'CR2477': 1000, '2xAAA': 1000, '2xAA': 2500}
+GOOGLE_INTERVALS_MS = (100, 200, 500, 1000, 2000)
+DEFAULT_POWER = {'googleInterval': 200, 'battery': 'CR2032'}
+# What tags flashed before the interval was adjustable (Studio < 0.2.5) send
+LEGACY_FLASHED_POWER = {'googleInterval': 2000}
+
+
+def power_settings(tag):
+    """The power settings of a tag, with defaults for tags created before they existed."""
+    power = dict(DEFAULT_POWER)
+    power.update({k: v for k, v in (tag.get('power') or {}).items() if k in DEFAULT_POWER})
+    if power['googleInterval'] not in GOOGLE_INTERVALS_MS:
+        power['googleInterval'] = DEFAULT_POWER['googleInterval']
+    if power['battery'] not in BATTERIES:
+        power['battery'] = DEFAULT_POWER['battery']
+    return power
+
+
 def build_firmware(tag):
     """
     The firmware image for this tag (nRF: patched binary, ESP32: key partition) and log lines.
@@ -67,7 +86,8 @@ def build_firmware(tag):
             apple_interval_minutes=apple.get('interval') or 0,
             google_eid=eid,
             google_eik=bytes.fromhex(google['eik']) if google.get('rolling') else None,
-            google_pair_date=google.get('pairDate') if google.get('rolling') else None)
+            google_pair_date=google.get('pairDate') if google.get('rolling') else None,
+            google_interval_ms=power_settings(tag)['googleInterval'] if google else None)
     except patcher.PatchError as e:
         raise FlashError(str(e))
 
