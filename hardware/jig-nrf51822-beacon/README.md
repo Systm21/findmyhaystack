@@ -38,7 +38,7 @@ P50) and the clearances.
 
 ## Build
 
-1. Print the jig as it is in the STL (PLA, 0.2 mm layers, no supports).
+1. Print the jig as it is in the STL (PLA, 0.2 mm layers, **with supports** for the hollow underside).
 2. Check the fit **before you glue**: the board must drop into the seat, and the four holes must be centred under the pads.
 3. Push the pins in from the top until their tips stand about **1.5 mm above the ledges the board rests on**.
    Fix them with superglue from below.

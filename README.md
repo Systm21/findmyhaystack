@@ -313,7 +313,7 @@ spring-loaded pins with a finger and click *Flash Tag*: no soldering on the beac
 | waterproof beacon, 40.3 mm board | small beacon by Radioland, 25 mm board |
 | [STL](hardware/jig-yj15044/yj15044_jig.stl) · [OpenSCAD](hardware/jig-yj15044/yj15044_jig.scad) | [STL](hardware/jig-nrf51822-beacon/nrf51822_beacon_jig.stl) · [OpenSCAD](hardware/jig-nrf51822-beacon/nrf51822_beacon_jig.scad) |
 
-You need one print without supports, four P75-B1 pogo pins and four wires per jig. GitHub shows the STL files as 3D models you can turn. Measure your
+You need one print (with supports for the hollow underside), four P75-B1 pogo pins and four wires per jig. GitHub shows the STL files as 3D models you can turn. Measure your
 board before you print; the OpenSCAD files adapt to other sizes.
 
 ## Your data and logins

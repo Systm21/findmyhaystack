@@ -36,7 +36,7 @@ fits a real board better than the drawing) and the clearances for the posts and 
 
 ## Build
 
-1. Print the jig (PLA, 0.2 mm layers, no supports). Clean the pin holes with a 1.3 mm drill if needed.
+1. Print the jig (PLA, 0.2 mm layers, **with supports** for the hollow underside). Clean the pin holes with a 1.3 mm drill if needed.
 2. Push the pins in from the top until their tips stand about **1.5 mm above the board seat**.
    Fix them with superglue from below.
 3. Solder the wires to the pin tails (labels on the underside: CLK, DIO, GND, 3V3) and connect them to the ST-Link:
