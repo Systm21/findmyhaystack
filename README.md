@@ -78,7 +78,7 @@ FindMyHaystack is a fork of [Macless Haystack](https://github.com/dchristl/macle
    ```
 
    This uses Apple's own CoreADI library in an emulator. The first time, the command offers to download the library from
-   Apple (iTunes 12.8.3, 292 MB) and takes it out of the installer. No restart needed. This way is new, please report problems.
+   Apple (iTunes 12.8.3, 292 MB) and takes it out of the installer. No restart needed. This way is **experimental**, please report problems.
 
    *Already have an `auth.json`* from FindMyHaystack or Macless Haystack 2? Put it into the data volume, it keeps working with its
    [Anisette server](FAQ.md#which-apple-login-should-i-use-coreadi-or-anisette). A data folder of Macless Haystack 3 (`auth_adi.json`) works as well.

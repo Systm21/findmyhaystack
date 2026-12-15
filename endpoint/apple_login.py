@@ -4,7 +4,7 @@ Logs the endpoint in to Apple. Can run while the endpoint is running; no restart
 
     docker exec -it findmyhaystack python endpoint/apple_login.py
 
---method coreadi (default)  Apple's own library, emulated. No Anisette server needed.
+--method coreadi (default)  Apple's own library, emulated. No Anisette server needed. Experimental.
 --method anisette           the older way through an Anisette server. Apple has been refusing new
                             logins of this kind since about September 2026.
 """

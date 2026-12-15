@@ -21,7 +21,7 @@ and restart the container. **Settings → Test connection** in the app shows the
 
 Apple only answers requests that look like they come from an Apple device. There are two ways to get there:
 
-- **CoreADI** (new logins): the endpoint runs Apple's own macOS library in an emulator. No extra server is needed. Log in with
+- **CoreADI** (new logins, experimental): the endpoint runs Apple's own macOS library in an emulator. No extra server is needed. Log in with
   `docker exec -it findmyhaystack python endpoint/apple_login.py`; the login is stored in `auth_adi.json`.
 - **Anisette** (existing logins): a separate [Anisette server](https://github.com/Dadoum/anisette-v3-server) provides the data.
   An existing `auth.json` keeps working. New logins of this kind have been refused by Apple since about September 2026
