@@ -36,7 +36,7 @@ class LeftBehindPage extends StatelessWidget {
           GroupedSection(
             footer: 'The app tells you when you move away from a tag that was with you. This takes '
                 'about two to four minutes, because bags and walls can cover the signal for a moment. '
-                'Switch it on for each tag on its edit page. This function is still experimental.',
+                'Switch it on for each tag on its edit page.',
             children: [
               ListTile(
                 leading: Icon(

@@ -1,16 +1,16 @@
 // Pogo pin flashing jig for the YJ-15044 iBeacon (nRF51822), for FindMyHaystack.
 //
 // The board lies component side DOWN on four pogo pins (SWDCLK, SWDIO, GND, VDD).
-// Three posts sit in the three edge notches of the board, so it cannot shift; a ring
-// slides over the posts and presses the board onto the pins.
+// Three posts sit in the three edge notches of the board, so it cannot shift. Press it onto the
+// pins with a finger while flashing.
 //
 // Positions come from the seller's top view drawing and the PCB layout of the iBeacon
 // step-by-step guide (both agree within ~0.5 mm). They scale with pcb_d:
 // MEASURE YOUR BOARD (outer diameter across the round edge, not across a notch) and set pcb_d.
 //
-// Render:  openscad -D 'part="base"' -o base.stl yj15044_jig.scad   (part = base | ring | both)
+// Render:  openscad -o yj15044_jig.stl yj15044_jig.scad
 
-part = "both";          // base | ring | both (preview)
+part = "jig";           // jig | preview (with the outline of the board)
 
 /* [Board] */
 pcb_d = 40.3;           // outer diameter of the PCB in mm  <-- measure and adjust
@@ -24,7 +24,6 @@ pin_hole = 1.30;        // P75 pins: 1.02 mm barrel -> 1.30 mm hole (tested; P50
 /* [Fit] */
 notch_clearance = 0.25; // posts are this much smaller than the notches (radius)
 seat_clearance = 0.3;   // gap around the board in the seat (radius)
-ring_clearance = 0.6;   // gap between posts and ring holes (radius)
 
 /* [Base] */
 base_d = 54;
@@ -34,7 +33,6 @@ post_h = 9;             // posts above the board seat
 $fn = 96;
 
 R = pcb_d / 2;
-ring_d = base_d;        // outer diameter of the ring
 
 // Features of the board, normalised to its radius, seen from the COMPONENT side (as in the drawing),
 // x to the right, y up (antenna at the top).
@@ -67,7 +65,7 @@ module post_positions() {
     for (a = notch_angles) translate((notch_dist * R + notch_shift) * [cos(180 - a), sin(180 - a)]) children();
 }
 
-module base() {
+module jig() {
     difference() {
         union() {
             cylinder(d = base_d, h = seat_z);
@@ -98,22 +96,5 @@ module base() {
     }
 }
 
-module ring() {
-    ring_h = 4;
-    difference() {
-        cylinder(d = ring_d, h = ring_h);
-        translate([0, 0, -1]) cylinder(r = R - rim - 1.5, h = ring_h + 2);   // room for the battery holder
-        post_positions() translate([0, 0, -1]) cylinder(r = notch_r * R - notch_clearance + ring_clearance, h = ring_h + 2);
-    }
-    // grip tabs
-    for (a = [0, 180]) rotate(a) translate([ring_d / 2 - 2, -5, 0]) cube([7, 10, ring_h]);
-}
-
-if (part == "base") base();
-else if (part == "ring") ring();
-else {
-    base();
-    // board ghost and ring above it
-    %translate([0, 0, seat_z]) linear_extrude(pcb_t) board_outline();
-    translate([0, 0, seat_z + pcb_t + 6]) ring();
-}
+jig();
+if (part == "preview") %translate([0, 0, seat_z]) mirror([1, 0, 0]) linear_extrude(pcb_t) board_outline();

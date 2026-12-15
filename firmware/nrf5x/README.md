@@ -68,7 +68,8 @@ so you can patch it again for the next tag.
 
 With an ST-Link V2 and [OpenOCD](https://openocd.org/) (on Windows e.g. from the
 [xPack OpenOCD](https://github.com/xpack-dev-tools/openocd-xpack/releases) release). Wire SWDIO, SWCLK, GND and 3.3 V as
-shown in `pinout_beacon_without_case.jpg` or `pinout_waterproof_beacon_with_case.jpg`, then run in this folder:
+shown in `pinout_beacon_without_case.jpg` or `pinout_waterproof_beacon_with_case.jpg` (for both boards there is a
+[flashing jig](../../README.md#flashing-jigs), so you do not have to solder), then run in this folder:
 
 ```bash
 openocd -f openocd.cfg -c "init; halt; nrf5 mass_erase; program nrf51_firmware_patched.bin 0x0 verify; reset; exit"

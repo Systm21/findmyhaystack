@@ -4,9 +4,8 @@
 
 #### The app says "Google Find Hub is not set up"
 
-The endpoint did not find `google_secrets.json` in its data folder. Run `python endpoint/google_setup.py` on a desktop
-computer with Chrome, copy the file with `docker cp endpoint/data/google_secrets.json findmyhaystack:/app/endpoint/data/`
-and restart the container. **Settings → Test connection** in the app shows the account once it works.
+The endpoint did not find `google_secrets.json` in its data folder. [Log in to Google](README.md#3-log-in-to-google) on a desktop
+computer with Chrome, copy the file to the endpoint and restart the container. **Settings → Test connection** in the app shows the account once it works.
 
 #### My Google tag never gets a location
 
@@ -60,7 +59,7 @@ them). Third-party Find Hub trackers can be linked and located like DIY tags.
 
 `google_secrets.json` (login tokens and keys, **treat it like a password**) and `google_history.json` (the locations the
 endpoint has seen, kept for `history_days`) are stored in the data volume of the endpoint. Nothing is sent anywhere else
-than to Google.
+than to Google. The README shows [all stored data and logins](README.md#your-data-and-logins).
 
 ### Endpoint
 
@@ -152,24 +151,24 @@ adjusted) and every setup is different.
 
 #### How do I update the Docker container
 
-An update of the container should generally not be necessary, as it automatically updates when restarted. This can be
-achieved by using
+A restart does not update the endpoint; each version is a new image. With Compose, run this in the folder of `compose.yaml`
+(in Portainer: *Update the stack* with *Re-pull image*):
 
 ```bash
-docker restart findmyhaystack
+docker compose pull && docker compose up -d
 ```
 
-Upon startup, the container automatically fetches the latest state from this repository. If, however, an update of the
-container is necessary (for example, if it is mentioned in the release notes), the old one can be deleted and a new one
-pulled with:
+Without Compose, replace the container:
 
 ```bash
+docker pull ghcr.io/supaeasy/findmyhaystack:latest
 docker rm -f findmyhaystack
-docker rmi ghcr.io/supaeasy/findmyhaystack
-docker run -d --restart unless-stopped --name findmyhaystack -p 6176:6176 --volume fmh_data:/app/endpoint/data --network fmh-network ghcr.io/supaeasy/findmyhaystack:latest
+docker run -d --restart unless-stopped --name findmyhaystack -p 6176:6176 --volume fmh_data:/app/endpoint/data ghcr.io/supaeasy/findmyhaystack:latest
 ```
 
-A new registration is usually not necessary, as the data is retained.
+If you use an Anisette server, also run `docker network connect fmh-network findmyhaystack` and `docker restart findmyhaystack`.
+
+Logins, settings and history are in the data volume and stay.
 
 #### Restart the registration/change account
 
@@ -240,7 +239,7 @@ sudo ln -s <path_to_public_key> /var/lib/docker/volumes/fmh_data/_data/certifica
 
 #### Why am I not notified when I leave a tag behind?
 
-The notification is experimental. Open the tag → **Edit**: under *Notify when left behind* the app shows when the phone last
+Open the tag → **Edit**: under *Notify when left behind* the app shows when the phone last
 heard the tag. Keep the tag next to the phone for a minute and check these points:
 
 - **The tag is never noticed.** ESP32 tags wake up only once a minute for a moment, which the phone almost always misses; use

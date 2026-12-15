@@ -2,7 +2,10 @@
 
 A small desktop app that sets up DIY trackers for **Apple Find My** and **Google Find Hub** – no command line needed.
 
-![FindMyHaystack Studio](../images/studio.jpg)
+<p>
+<img src="../images/studio_new.jpg" width="410" alt="New tag with rolling keys for Apple and Google" />
+<img src="../images/studio_flash.jpg" width="410" alt="Battery estimate, wiring and the flashed tag" />
+</p>
 
 * **New Tag** – name, color and icon (the same icons as in the app); creates the Apple keys and registers the tag in your Google account, for one or both networks
 * **Rolling keys** (optional)
@@ -24,7 +27,8 @@ For the Google login you need **Google Chrome**.
 
 1. **New Tag**: name, color, hardware, networks. Turn on rolling keys if you like.
 2. **Flash**: connect the tag to the ST-Link (SWDIO, SWCLK, GND, 3.3 V – the app shows where the pins are),
-   *Check connection*, then *Flash Tag*. Flashing erases the chip.
+   *Check connection*, then *Flash Tag*. Flashing erases the chip. For two common beacons there is a 3D-printable jig, so you
+   do not have to solder: [YJ-15044](../hardware/jig-yj15044/README.md) and [beacon without case](../hardware/jig-nrf51822-beacon/README.md).
 3. **Add to the app**: *Save…* the import file, copy it to your phone and import it in the app.
 
 For Google you also need your [findmyhaystack endpoint](../README.md) with the Google login
