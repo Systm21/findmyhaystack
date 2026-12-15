@@ -16,7 +16,7 @@ import requests
 
 import mh_config
 import google_service
-from register import apple_cryptography, pypush_gsa_icloud
+from register import apple_auth
 
 google_service.prepare_environment(mh_config.getGoogleSecretsFile(), headless=True)
 google = google_service.GoogleFindMyService(
@@ -150,15 +150,8 @@ class ServerHandler(BaseHTTPRequestHandler):
 
         datetime.fromtimestamp(startdate)
 
-        # Date is always 1, because it has no effect
-        data = {"search": [
-            {"startDate": 1, "ids": list(body['ids'])}]}
-
         try:
-            with requests.post("https://gateway.icloud.com/acsnservice/fetch",  auth=getAuth(regenerate=False, second_factor='sms'),
-                              headers=pypush_gsa_icloud.generate_anisette_headers(),
-                              json=data) as r:
-                r.raise_for_status()
+            r = apple_auth.fetch_reports(body['ids'])
 
             logger.debug('Return from fetch service:')
             logger.debug(r.content.decode())
@@ -184,6 +177,9 @@ class ServerHandler(BaseHTTPRequestHandler):
             # send the body of the response
             responseBody = json.dumps(result)
             self.wfile.write(responseBody.encode())
+        except apple_auth.NotLoggedIn as e:
+            logger.warning(str(e))
+            self.sendJson(409, {'error': str(e)})
         except requests.exceptions.ConnectTimeout:
             logger.error("Timeout to " + mh_config.getAnisetteServer() +
                          ", is your anisette running and accepting Connections?")
@@ -200,21 +196,6 @@ class ServerHandler(BaseHTTPRequestHandler):
         clientTime = datetime.now(timezone.utc).replace(microsecond=0).isoformat() + 'Z'
         clientTimestamp = int(datetime.now().strftime('%s'))
         return clientTime, time.tzname[1], clientTimestamp
-
-
-def getAuth(regenerate=False, second_factor='sms'):
-    if os.path.exists(mh_config.getConfigFile()) and not regenerate:
-        with open(mh_config.getConfigFile(), "r") as f:
-            j = json.load(f)
-    else:
-        mobileme = pypush_gsa_icloud.icloud_login_mobileme(username=mh_config.USER, password=mh_config.PASS)
-        logger.debug('Mobileme result: ' + mobileme)
-        j = {'dsid': mobileme['dsid'], 'searchPartyToken': mobileme['delegates']
-             ['com.apple.mobileme']['service-data']['tokens']['searchPartyToken']}
-        with open(mh_config.getConfigFile(), "w") as f:
-            json.dump(j, f)
-    return j['dsid'], j['searchPartyToken']
-
 
 
 def check_if_anisette_is_reachable(max_retries=3, retry_delay=10):
@@ -235,11 +216,18 @@ def check_if_anisette_is_reachable(max_retries=3, retry_delay=10):
 
 if __name__ == "__main__":
     if mh_config.isAppleEnabled():
-        check_if_anisette_is_reachable()
-        logging.info(f'Searching for token at ' + mh_config.getConfigFile())
-        if not os.path.exists(mh_config.getConfigFile()):
-            logging.info(f'No auth-token found.')
-            apple_cryptography.registerDevice()
+        if apple_auth.method() is None and sys.stdin.isatty():
+            logger.info('Not logged in to Apple yet, starting the login')
+            import apple_login
+            apple_login.run()
+        method = apple_auth.method()
+        if method is None:
+            logger.warning('Not logged in to Apple, only Google is available. Log in with: '
+                           'docker exec -it <container> python endpoint/apple_login.py')
+        else:
+            logger.info(f'Apple Find My is configured, login through {method} ({apple_auth.auth_file(method)})')
+        if method == apple_auth.ANISETTE:
+            check_if_anisette_is_reachable()
     else:
         logger.info('Apple Find My is disabled (apple_enabled = false)')
 

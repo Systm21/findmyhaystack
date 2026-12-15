@@ -17,6 +17,35 @@ and restart the container. **Settings → Test connection** in the app shows the
   Google only reports a tag when several phones see it.
 - `docker logs findmyhaystack` shows errors of the Google requests.
 
+#### Which Apple login should I use, CoreADI or Anisette?
+
+Apple only answers requests that look like they come from an Apple device. There are two ways to get there:
+
+- **CoreADI** (new logins): the endpoint runs Apple's own macOS library in an emulator. No extra server is needed. Log in with
+  `docker exec -it findmyhaystack python endpoint/apple_login.py`; the login is stored in `auth_adi.json`.
+- **Anisette** (existing logins): a separate [Anisette server](https://github.com/Dadoum/anisette-v3-server) provides the data.
+  An existing `auth.json` keeps working. New logins of this kind have been refused by Apple since about September 2026
+  (HTTP 503, error -80045), so **keep a backup of your `auth.json`**.
+
+The two logins cannot be converted into each other. If both exist, the endpoint uses CoreADI; set `apple_auth=anisette` in
+`config.ini` and restart to use the old one. With Anisette, start its server in the same Docker network as the endpoint:
+
+```bash
+docker network create fmh-network
+docker run -d --restart always --name anisette -p 6969:6969 --volume anisette-v3_data:/home/Alcoholic/.config/anisette-v3 --network fmh-network dadoum/anisette-v3-server
+docker network connect fmh-network findmyhaystack
+docker restart findmyhaystack
+```
+
+The CoreADI login only works together with the folder `macos-adi` next to it, the identity of the emulated Mac. Back up both.
+
+#### Where does the CoreADI library come from?
+
+Apple does not allow passing it on, so it is not part of the Docker image. `apple_login.py` downloads iTunes 12.8.3 for macOS from
+Apple (292 MB, needs about 1 GB of free space for a moment), checks it and stores the library as `CoreADI.x86_64` in the data
+folder. If the endpoint cannot reach the internet for that, run `endpoint/external/os-findmy-e/tools/fetch_mac_coreadi.py` on another
+Linux computer (needs `curl` and `7z`) and copy the `CoreADI.x86_64` it creates into the data folder.
+
 #### Can I use Google without Apple?
 
 Yes. Set `apple_enabled=false` in the `[Settings]` section of `config.ini` and restart. No Anisette server and no Apple ID
@@ -46,8 +75,8 @@ docker inspect findmyhaystack | grep fmh_data
 
 Check out the *Source*-key. The folder is typically protected and can only be accessed and modified by the root user.
 
-In the folder you'll find the configuration (config.ini), the authentication (auth.json), if it has already been
-executed. Additionally, the self-signed certificate used for SSL is also located here.
+In the folder you'll find the configuration (config.ini), the Apple login (auth_adi.json and macos-adi, or
+auth.json), if there already is one. Additionally, the self-signed certificate used for SSL is also located here.
 
 #### How can I see the logs?
 
@@ -85,11 +114,10 @@ There are indications that accounts newly registered
 through [Apple Music](https://play.google.com/store/apps/details?id=com.apple.android.music) do not have this issue.
 
 Unfortunately, there is no general solution as Apple changes the mechanism. After the data has been added, the
-registration can be restarted:
+registration can be repeated:
 
 ```bash
-docker stop findmyhaystack
-docker start -ai findmyhaystack
+docker exec -it findmyhaystack python endpoint/apple_login.py
 ```
 
 If you have problems with not receiving an SMS code, you can log in to
@@ -145,14 +173,14 @@ A new registration is usually not necessary, as the data is retained.
 
 #### Restart the registration/change account
 
-If, for example, your activation was successful, and you still don't have access or simply want to switch your account,
-you can repeat the registration by deleting the auth.json and restarting the container:
+Log in again with `--replace`. The old login stays in place until the new one has succeeded:
 
 ```bash
-docker stop findmyhaystack
-sudo rm /var/lib/docker/volumes/fmh_data/_data/auth.json #adjust folder, if needed
-docker start findmyhaystack
+docker exec -it findmyhaystack python endpoint/apple_login.py --replace
 ```
+
+Do not delete an `auth.json` before that, it probably cannot be created again (see
+[above](#which-apple-login-should-i-use-coreadi-or-anisette)).
 
 #### How can I reset everything and start over? How can i completely uninstall FindMyHaystack?
 

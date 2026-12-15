@@ -12,7 +12,7 @@ FindMyHaystack is a fork of [Macless Haystack](https://github.com/dchristl/macle
 - **One tag, two networks.** The firmware for nRF51/nRF52 and ESP32 alternates between an OpenHaystack (Apple) advertisement
   and a Find Hub (FMDN) advertisement. iPhones and Android phones nearby both report its position.
 - **One app.** Locations from both networks appear together on the map; each location shows which network found it, and a switch shows only Apple or only Google.
-- **One endpoint.** The Docker endpoint talks to Apple (via Anisette) and to Google (via the Nova/Spot APIs of
+- **One endpoint.** The Docker endpoint talks to Apple (via CoreADI or Anisette) and to Google (via the Nova/Spot APIs of
   [GoogleFindMyTools](https://github.com/leonboe1/GoogleFindMyTools)). It keeps a location history for Google tags,
   because Google itself only returns the latest positions, and it keeps your DIY tags announced to Google.
 - **FindMyHaystack Studio**, a desktop app for Windows (portable to macOS/Linux), creates the keys, registers the tag at
@@ -38,7 +38,7 @@ FindMyHaystack is a fork of [Macless Haystack](https://github.com/dchristl/macle
                 Apple Find My           Google Find Hub
                        │                       │
                        └──── endpoint (Docker) ┘
-                     Anisette + Apple ID │ Google account (google_secrets.json)
+             CoreADI/Anisette + Apple ID │ Google account (google_secrets.json)
                                          │
                           app (Android / web): map, history, tags
 ```
@@ -46,7 +46,7 @@ FindMyHaystack is a fork of [Macless Haystack](https://github.com/dchristl/macle
 | | Apple Find My | Google Find Hub |
 |---|---|---|
 | Keys | key pair created in the app or with `generate_keys.py`; private key stays on the phone | tag registered in your Google account; the endpoint decrypts with your account keys |
-| Login on the endpoint | Apple ID with SMS 2FA, Anisette server | one-time login on a desktop with Chrome (`google_setup.py`) |
+| Login on the endpoint | Apple ID with 2FA; no extra server (CoreADI), or an Anisette server | one-time login on a desktop with Chrome (`google_setup.py`) |
 | History | Apple keeps 7 days; the app stores what it has loaded for 30 days | Google returns the latest positions only; the endpoint stores them (30 days by default) |
 
 ## Setup
@@ -55,7 +55,7 @@ FindMyHaystack is a fork of [Macless Haystack](https://github.com/dchristl/macle
 
 - [Docker](https://www.docker.com/)
 - [Python 3](https://www.python.org/) on a desktop computer (for `generate_keys.py`, `patch_firmware.py` and the Google login)
-- For Apple: an Apple ID with 2FA by SMS
+- For Apple: an Apple ID with 2FA (code on an Apple device or by SMS)
 - For Google: a Google account with at least one Android device that has a screen lock, and
   [Find Hub](https://support.google.com/android/answer/3265955) enabled. In the Find Hub settings of your Android device,
   under *Find your offline devices*, choose **"With network in all areas"** if you want reports outside of busy places.
@@ -65,22 +65,25 @@ FindMyHaystack is a fork of [Macless Haystack](https://github.com/dchristl/macle
 
 <details><summary>2. Endpoint (Docker)</summary>
 
-1. Create a network and start the [Anisette server](https://github.com/Dadoum/anisette-v3-server) (only needed for Apple):
+1. Start the endpoint:
 
    ```bash
-   docker network create fmh-network
-   docker run -d --restart always --name anisette -p 6969:6969 --volume anisette-v3_data:/home/Alcoholic/.config/anisette-v3 --network fmh-network dadoum/anisette-v3-server
+   docker run -d --restart unless-stopped --name findmyhaystack -p 6176:6176 --volume fmh_data:/app/endpoint/data ghcr.io/supaeasy/findmyhaystack:latest
    ```
 
-2. Start the endpoint in interactive mode once and log in to Apple (Apple ID, password, SMS code):
+2. Log in to Apple (Apple ID, password, code). In Portainer, open the console of the container and run the part after `findmyhaystack`:
 
    ```bash
-   docker run -it --restart unless-stopped --name findmyhaystack -p 6176:6176 --volume fmh_data:/app/endpoint/data --network fmh-network ghcr.io/supaeasy/findmyhaystack:latest
+   docker exec -it findmyhaystack python endpoint/apple_login.py
    ```
 
-   When you see `serving at port 6176`, press `Ctrl+P Ctrl+Q` to detach (or run `docker restart findmyhaystack` from another terminal).
+   This uses Apple's own CoreADI library in an emulator. The first time, the command offers to download the library from
+   Apple (iTunes 12.8.3, 292 MB) and takes it out of the installer. No restart needed. This way is new, please report problems.
 
-   *Google only?* Set `apple_enabled=false` in `config.ini` of the data volume and restart; then no Anisette server and no Apple ID are needed.
+   *Already have an `auth.json`* from FindMyHaystack or Macless Haystack 2? Put it into the data volume, it keeps working with its
+   [Anisette server](FAQ.md#which-apple-login-should-i-use-coreadi-or-anisette). A data folder of Macless Haystack 3 (`auth_adi.json`) works as well.
+
+   *Google only?* Skip this step, or set `apple_enabled=false` in `config.ini` of the data volume and restart.
 
 3. Set up Google Find Hub (once, on a desktop computer with Chrome):
 
@@ -172,6 +175,10 @@ FindMyHaystack is licensed under the [AGPL-3.0](LICENSE). It contains or builds 
 - [Biemster's FindMy](https://github.com/biemster/FindMy): Apple report fetching and key generation
 - [Positive Security's Find You](https://github.com/positive-security/find-you): ESP32 power optimisations
 - [acalatrava's openhaystack-firmware](https://github.com/acalatrava/openhaystack-firmware): nRF5x firmware
+- [os-findmy-e](https://github.com/sacca97/os-findmy-e) by sacca (GPL-2.0-only), unchanged in
+  [`endpoint/external/os-findmy-e`](endpoint/external/os-findmy-e): emulates Apple's CoreADI; runs as a separate program
+- [FindMy.py](https://github.com/malmeloo/FindMy.py) by Mike Almeloo, in the [fork by parawanderer](https://github.com/parawanderer/FindMy.py)
+  (MIT), unchanged in [`endpoint/external/FindMy`](endpoint/external/FindMy): used by os-findmy-e for the Apple login
 - [GoogleFindMyTools](https://github.com/leonboe1/GoogleFindMyTools) by leonboe1 (GPL-3.0), included in
   [`endpoint/google_findmy`](endpoint/google_findmy) with small changes for headless use (see `UPSTREAM_COMMIT` there)
 

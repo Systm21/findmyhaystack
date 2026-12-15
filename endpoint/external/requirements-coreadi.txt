@@ -1,0 +1,7 @@
+# Environment of os-findmy-e, kept apart from the endpoint's own packages.
+# FindMy/ is https://github.com/parawanderer/FindMy.py (MIT, commit in VENDORED_COMMIT, unchanged): it adds
+# the device identity os-findmy-e needs, which FindMy on PyPI (0.10.2) does not have. It must be installed
+# editable, its package definition leaves out the subpackages.
+-e ./endpoint/external/FindMy
+anisette==1.2.4
+unicorn==2.1.4

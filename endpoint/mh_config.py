@@ -44,6 +44,19 @@ def getConfigFile():
     return getConfigPath() + '/' + CONFIG_FILE
 
 
+def getCoreAdiAuthFile():
+    return getConfigPath() + '/auth_adi.json'
+
+
+def getAppleAuth():
+    """auto, anisette or coreadi"""
+    value = config.get('Settings', 'apple_auth', fallback='').strip().lower() or 'auto'
+    if value not in ('auto', 'anisette', 'coreadi'):
+        logging.warning(f'apple_auth={value} in config.ini is unknown, using auto')
+        return 'auto'
+    return value
+
+
 def getCertFile():
     return getConfigPath() + '/' + config.get('Settings', 'cert', fallback=CERT_FILE)
 
