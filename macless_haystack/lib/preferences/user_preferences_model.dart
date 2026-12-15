@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const introductionShownKey = 'INTRODUCTION_SHOWN';
@@ -10,6 +10,8 @@ const String endpointUser = 'HAYSTACK_USER';
 const String endpointPass = 'HAYSTACK_PASS';
 const String numberOfDaysToFetch = 'NUMBER_OF_DAYS';
 const int defaultDaysToFetch = 30;
+const String themeModeKey = 'THEME_MODE';
+const String darkMapKey = 'DARK_MAP';
 
 class UserPreferences extends ChangeNotifier {
   /// If these settings are initialized.
@@ -44,6 +46,28 @@ class UserPreferences extends ChangeNotifier {
       }
       return _prefs?.getBool(introductionShownKey);
     }
+  }
+
+  /// Colours of the app; follows the phone unless chosen otherwise.
+  ThemeMode get themeMode =>
+      ThemeMode.values.asNameMap()[_prefs?.getString(themeModeKey)] ??
+      ThemeMode.system;
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    _prefs ??= await SharedPreferences.getInstance();
+    await _prefs!.setString(themeModeKey, mode.name);
+    notifyListeners();
+  }
+
+  /// Night colours of the map, or null if the map follows the app.
+  bool? get darkMap => _prefs?.getBool(darkMapKey);
+
+  Future<void> setDarkMap(bool? dark) async {
+    _prefs ??= await SharedPreferences.getInstance();
+    dark == null
+        ? await _prefs!.remove(darkMapKey)
+        : await _prefs!.setBool(darkMapKey, dark);
+    notifyListeners();
   }
 
   /// Returns if the user's locaiton preference is known.

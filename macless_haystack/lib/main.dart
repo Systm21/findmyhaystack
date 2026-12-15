@@ -26,13 +26,16 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (ctx) => UserPreferences()),
         ChangeNotifierProvider(create: (ctx) => LocationModel()),
       ],
-      child: MaterialApp(
-        title: 'FindMyHaystack',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light(),
-        darkTheme: AppTheme.dark(),
-        themeMode: ThemeMode.system,
-        home: const AppLayout(),
+      child: Consumer<UserPreferences>(
+        builder: (context, preferences, home) => MaterialApp(
+          title: 'FindMyHaystack',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: preferences.themeMode,
+          home: home,
+        ),
+        child: const AppLayout(),
       ),
     );
   }

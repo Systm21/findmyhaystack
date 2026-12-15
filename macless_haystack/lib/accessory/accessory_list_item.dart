@@ -5,7 +5,6 @@ import 'package:macless_haystack/accessory/accessory_icon.dart';
 import 'package:macless_haystack/accessory/accessory_model.dart';
 import 'package:macless_haystack/theme/app_theme.dart';
 import 'package:macless_haystack/theme/motion.dart';
-import 'package:macless_haystack/theme/network_filter.dart';
 import 'package:macless_haystack/util/format.dart';
 
 class AccessoryListItem extends StatefulWidget {
@@ -65,7 +64,7 @@ class AccessoryListItemState extends State<AccessoryListItem> {
           borderRadius: BorderRadius.circular(Radii.m),
         ),
         child: Opacity(
-          opacity: accessory.isActive && accessory.uses(widget.network) ? 1 : 0.45,
+          opacity: accessory.isActive ? 1 : 0.45,
           child: Row(
             children: [
               AccessoryIcon(icon: accessory.icon, color: accessory.color, size: 22),
@@ -90,11 +89,9 @@ class AccessoryListItemState extends State<AccessoryListItem> {
                       builder: (context, snapshot) {
                         final subtitle = !accessory.isActive
                             ? 'Paused'
-                            : !accessory.uses(widget.network)
-                                ? 'Not in ${NetworkFilter.title(widget.network)}'
-                                : fix == null
-                                    ? relativeTime(null)
-                                    : '${placeName(snapshot.data, fix.location, here: widget.herePlace)} · ${relativeTime(fix.time)}';
+                            : fix == null
+                                ? relativeTime(null)
+                                : '${placeName(snapshot.data, fix.location, here: widget.herePlace)} · ${relativeTime(fix.time)}';
                         return Text(subtitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

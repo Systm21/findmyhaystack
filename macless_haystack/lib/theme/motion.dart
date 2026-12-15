@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
@@ -16,6 +17,30 @@ SpringDescription spring({double damping = 1.0, double response = 0.35}) {
   return SpringDescription(
       mass: mass, stiffness: stiffness, damping: dampingCoefficient);
 }
+
+/// [inner], one frame ahead. An animation shows its start again on its first
+/// frame; after a drag that would be a short stop under the released finger.
+class HandoverSimulation extends Simulation {
+  final Simulation inner;
+
+  HandoverSimulation(this.inner) : super(tolerance: inner.tolerance);
+
+  static const _frame = 1 / 60;
+
+  @override
+  double x(double time) => inner.x(time + _frame);
+
+  @override
+  double dx(double time) => inner.dx(time + _frame);
+
+  @override
+  bool isDone(double time) => inner.isDone(time + _frame);
+}
+
+/// How far a movement would still go at [velocity] if it slowed down like
+/// scrolling does (pixels, pixels per second).
+double projectFling(double velocity, {double decelerationRate = 0.998}) =>
+    velocity / 1000 * decelerationRate / (1 - decelerationRate);
 
 /// True when the user asked the system to reduce motion.
 bool reduceMotion(BuildContext context) =>
@@ -48,6 +73,20 @@ class _PressableState extends State<Pressable>
   late final AnimationController _scale =
       AnimationController.unbounded(vsync: this, value: 1.0);
 
+  Offset? _downAt;
+
+  /// A finger that moves on is scrolling or dragging, not pressing.
+  void _onMove(PointerMoveEvent event) {
+    if (_downAt == null || (event.position - _downAt!).distance < kTouchSlop) return;
+    _release();
+  }
+
+  void _release() {
+    if (_downAt == null) return;
+    _downAt = null;
+    _animateTo(1.0);
+  }
+
   void _animateTo(double target, {double response = 0.3}) {
     if (reduceMotion(context)) {
       _scale.value = 1.0;
@@ -76,13 +115,15 @@ class _PressableState extends State<Pressable>
       label: widget.semanticLabel,
       child: Listener(
         onPointerDown: enabled
-            ? (_) {
+            ? (event) {
+                _downAt = event.position;
                 _scale.stop();
                 _scale.value = widget.pressedScale; // instant, no latency
               }
             : null,
-        onPointerUp: enabled ? (_) => _animateTo(1.0) : null,
-        onPointerCancel: enabled ? (_) => _animateTo(1.0) : null,
+        onPointerMove: enabled ? _onMove : null,
+        onPointerUp: enabled ? (_) => _release() : null,
+        onPointerCancel: enabled ? (_) => _release() : null,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
@@ -146,12 +187,15 @@ class GlassSurface extends StatelessWidget {
             decoration: BoxDecoration(
               color: base.withValues(alpha: alpha),
               borderRadius: borderRadius,
-              border: Border(
-                top: BorderSide(
-                  color: Colors.white.withValues(alpha: isDark ? 0.12 : 0.6),
-                  width: 0.5,
-                ),
-              ),
+              // High contrast: a clear edge instead of light on the material
+              border: solid
+                  ? Border.all(color: Theme.of(context).colorScheme.outline)
+                  : Border(
+                      top: BorderSide(
+                        color: Colors.white.withValues(alpha: isDark ? 0.12 : 0.6),
+                        width: 0.5,
+                      ),
+                    ),
             ),
             child: child,
           ),

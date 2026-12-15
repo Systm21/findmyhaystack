@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_settings_screens/flutter_settings_screens.dart';
 import 'package:provider/provider.dart';
@@ -5,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../google/google_find_hub.dart';
 import '../location/location_model.dart';
+import '../map/map.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import 'user_preferences_model.dart';
@@ -214,6 +216,36 @@ class _PreferencesPageState extends State<PreferencesPage> {
             ],
           ),
           GroupedSection(
+            header: 'Appearance',
+            footer: 'The map can be switched on its own with the sun and moon button.',
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(Space.m),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: CupertinoSlidingSegmentedControl<ThemeMode>(
+                    groupValue: context.watch<UserPreferences>().themeMode,
+                    children: {
+                      for (final (mode, label) in const [
+                        (ThemeMode.system, 'System'),
+                        (ThemeMode.light, 'Light'),
+                        (ThemeMode.dark, 'Dark'),
+                      ])
+                        mode: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: Space.s),
+                          child: Text(label,
+                              style: theme.textTheme.titleSmall?.copyWith(fontSize: 14)),
+                        ),
+                    },
+                    onValueChanged: (mode) => context
+                        .read<UserPreferences>()
+                        .setThemeMode(mode ?? ThemeMode.system),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          GroupedSection(
             header: 'About',
             footer: 'FindMyHaystack builds on Macless Haystack, OpenHaystack and '
                 'GoogleFindMyTools. Licensed under AGPL-3.0.',
@@ -232,6 +264,13 @@ class _PreferencesPageState extends State<PreferencesPage> {
                   context: context,
                   applicationName: 'FindMyHaystack',
                 ),
+              ),
+              ListTile(
+                title: const Text('Map data'),
+                subtitle: const Text('© OpenStreetMap contributors, Open Database License'),
+                trailing: const Icon(Icons.open_in_new, size: 20),
+                onTap: () => launchUrl(Uri.parse(osmCopyrightUrl),
+                    mode: LaunchMode.externalApplication),
               ),
             ],
           ),

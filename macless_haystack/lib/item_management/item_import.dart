@@ -1,16 +1,17 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:macless_haystack/accessory/accessory_model.dart';
-import 'package:macless_haystack/accessory/accessory_registry.dart';
-import 'package:macless_haystack/findMy/find_my_controller.dart';
-import 'package:macless_haystack/item_management/accessory_color_input.dart';
-import 'package:macless_haystack/item_management/accessory_icon_input.dart';
-import 'package:macless_haystack/item_management/accessory_id_input.dart';
-import 'package:macless_haystack/item_management/accessory_name_input.dart';
-import 'package:macless_haystack/item_management/accessory_pk_input.dart';
+
+import '../accessory/accessory_appearance.dart';
+import '../accessory/accessory_model.dart';
+import '../accessory/accessory_registry.dart';
+import '../findMy/find_my_controller.dart';
+import '../theme/app_theme.dart';
+import '../theme/motion.dart';
 
 class AccessoryImport extends StatefulWidget {
-  /// Displays an input form to manually import an accessory.
+  /// Adds a tag whose Apple private key is already known.
   const AccessoryImport({super.key});
 
   @override
@@ -18,126 +19,103 @@ class AccessoryImport extends StatefulWidget {
 }
 
 class _AccessoryImportState extends State<AccessoryImport> {
-  /// Stores the properties of the accessory to import.
-  Accessory newAccessory = Accessory(
+  final Accessory _accessory = Accessory(
       id: '',
       name: '',
       hashedPublicKey: '',
-      datePublished: DateTime.now(),
+      // The tag may have been seen before this moment
+      datePublished: DateTime(1970),
       hashesWithTS: {},
       locationHistory: [],
       lastBatteryStatus: null,
-      additionalKeys: List.empty());
-  String privateKey = '';
+      additionalKeys: List.empty(),
+      color: AppColors.accent);
 
   final _formKey = GlobalKey<FormState>();
+  String _privateKey = '';
 
-  /// Imports the private key to the key store.
-  Future<void> importKey(BuildContext context) async {
-    if (_formKey.currentState != null) {
-      if (_formKey.currentState!.validate()) {
-        _formKey.currentState!.save();
-        try {
-          var keyPair = await FindMyController.importKeyPair(privateKey);
-          newAccessory.hashedPublicKey = keyPair.hashedPublicKey;
-        } catch (e) {
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content:
-                    Text('Key import failed. Check if private key is correct.'),
-              ),
-            );
-          }
-          return;
-        }
-        if (newAccessory.id.isEmpty) {
-          newAccessory.id = newAccessory.hashedPublicKey;
-        }
+  /// Keys are often copied from JSON or a terminal, with escapes and line breaks.
+  static String _clean(String? value) =>
+      (value ?? '').replaceAll(RegExp(r'[\\\s]'), '');
 
-        if (context.mounted) {
-          AccessoryRegistry accessoryRegistry =
-              Provider.of<AccessoryRegistry>(context, listen: false);
-          accessoryRegistry.addAccessory(newAccessory);
-          Navigator.pop(context);
-        }
-      }
+  static String? _validateKey(String? value) {
+    final key = _clean(value);
+    if (key.isEmpty) return 'Enter the private key';
+    try {
+      // 28 bytes, or a few less if leading zeros were dropped
+      final length = base64Decode(key).length;
+      return length >= 24 && length <= 29 ? null : 'A private key has 28 bytes';
+    } on FormatException {
+      return 'This is not a Base64 key';
     }
+  }
+
+  Future<void> _import() async {
+    if (!_formKey.currentState!.validate()) return;
+    _formKey.currentState!.save();
+    try {
+      final keyPair = await FindMyController.importKeyPair(_privateKey);
+      _accessory.hashedPublicKey = keyPair.hashedPublicKey;
+      _accessory.id = keyPair.hashedPublicKey;
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('The key could not be imported. Check that it is the private key.')));
+      return;
+    }
+    if (!mounted) return;
+    Provider.of<AccessoryRegistry>(context, listen: false).addAccessory(_accessory);
+    Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Import Accessory'),
-      ),
-      body: SingleChildScrollView(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              const ListTile(
-                title: Text(
-                    'Please enter the accessory parameters. They can be found in the exported accessory file.'),
-              ),
-              AccessoryIdInput(
-                changeListener: (id) => setState(() {
-                  newAccessory.id = id!;
-                }),
-              ),
-              AccessoryNameInput(
-                onSaved: (name) => setState(() {
-                  newAccessory.name = name!;
-                }),
-              ),
-              AccessoryIconInput(
-                initialIcon: newAccessory.icon,
-                iconString: newAccessory.rawIcon,
-                color: newAccessory.color,
-                changeListener: (String? selectedIcon) {
-                  if (selectedIcon != null) {
-                    setState(() {
-                      newAccessory.setIcon(selectedIcon);
-                    });
-                  }
-                },
-              ),
-              AccessoryColorInput(
-                color: newAccessory.color,
-                changeListener: (Color? selectedColor) {
-                  if (selectedColor != null) {
-                    setState(() {
-                      newAccessory.color = selectedColor;
-                    });
-                  }
-                },
-              ),
-              AccessoryPrivateKeyInput(
-                changeListener: (String? privateKeyVal) async {
-                  if (privateKeyVal != null) {
-                    setState(() {
-                      privateKey = privateKeyVal;
-                    });
-                  }
-                },
-              ),
-              SwitchListTile(
-                value: newAccessory.isActive,
-                title: const Text('Is Active'),
-                onChanged: (checked) {
-                  setState(() {
-                    newAccessory.isActive = checked;
-                  });
-                },
-              ),
-              ListTile(
-                title: ElevatedButton(
-                  child: const Text('Import'),
-                  onPressed: () => importKey(context),
+      appBar: AppBar(title: const Text('Import key')),
+      body: Form(
+        key: _formKey,
+        autovalidateMode: AutovalidateMode.onUnfocus,
+        child: ListView(
+          children: [
+            AccessoryPreview(accessory: _accessory),
+            GroupedSection(
+              footer: 'The Apple private key of an existing OpenHaystack tag, Base64. '
+                  'It stays on this phone.',
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(Space.m),
+                  child: TextFormField(
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(hintText: 'Name, e.g. Keys'),
+                    validator: (value) =>
+                        value == null || value.trim().isEmpty || value.length > 30
+                            ? 'Enter a name (max. 30 characters)'
+                            : null,
+                    onSaved: (value) => _accessory.name = value!.trim(),
+                  ),
                 ),
-              ),
-            ],
-          ),
+                Padding(
+                  padding: const EdgeInsets.all(Space.m),
+                  child: TextFormField(
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    minLines: 1,
+                    maxLines: 3,
+                    style: const TextStyle(fontFamily: 'monospace', fontSize: 14),
+                    decoration: const InputDecoration(hintText: 'Private key'),
+                    validator: _validateKey,
+                    onSaved: (value) => _privateKey = _clean(value),
+                  ),
+                ),
+              ],
+            ),
+            AccessoryAppearanceEditor(
+                accessory: _accessory, onChanged: () => setState(() {})),
+            Padding(
+              padding: const EdgeInsets.all(Space.l),
+              child: FilledButton(onPressed: _import, child: const Text('Import')),
+            ),
+          ],
         ),
       ),
     );
