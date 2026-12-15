@@ -21,7 +21,7 @@
   };
   if (location.search.includes('tags')) {
     state.tags.push({
-      id: 't1', name: 'Keys', color: '#30D158', hardware: 'nrf51', created: 1765600000, flashed: 1765610000,
+      id: 't1', name: 'Keys', color: '#30D158', icon: 'key.fill', hardware: 'nrf51', created: 1765600000, flashed: 1765610000,
       power: { googleInterval: 200, battery: 'CR2477' }, flashedPower: { googleInterval: 2000 },
       apple: { count: 12, rolling: true, interval: 30, keys: Array.from({ length: 12 }, () => ({ public: rnd(28), hashed: rnd(32) })) },
       google: { id: 'a1b2c3d4-1234-5678-9abc-def012345678', rolling: true, eid: null, pairDate: 1765600000 },
@@ -47,7 +47,7 @@
       google_export_secrets: async () => ({ ok: true, path: 'C:\\Users\\you\\google_secrets.json' }),
       create_tag: async (o) => {
         const tag = {
-          id: 't' + Date.now(), name: o.name || 'My tag', color: o.color, hardware: o.hardware, created: Date.now() / 1000, flashed: null,
+          id: 't' + Date.now(), name: o.name || 'My tag', color: o.color, icon: o.icon, hardware: o.hardware, created: Date.now() / 1000, flashed: null,
           power: { googleInterval: 200, battery: 'CR2032' }, flashedPower: null,
           apple: o.apple.enabled ? { count: o.apple.rolling ? o.apple.count : 1, rolling: o.apple.rolling, interval: o.apple.rolling ? o.apple.interval : 0, keys: [] } : null,
           google: o.google.enabled ? { id: crypto.randomUUID(), rolling: o.google.rolling, eid: o.google.rolling ? null : hex(20), pairDate: Date.now() / 1000 } : null,
@@ -62,6 +62,7 @@
         t.power = { ...(t.power || { googleInterval: 200, battery: 'CR2032' }), ...o };
         return { ok: true, tag: t };
       },
+      edit_tag: async (id, o) => { const t = Object.assign(state.tags.find((x) => x.id === id), o); return { ok: true, tag: t }; },
       delete_tag: async (id) => { state.tags = state.tags.filter((t) => t.id !== id); return { ok: true }; },
       export_app_file: async () => ({ ok: true, path: 'Keys.json' }),
       save_firmware: async () => ({ ok: true, path: 'nrf51_keys.bin' }),

@@ -43,7 +43,8 @@ class FindMyController {
 
     map['url'] = url;
     map['daysToFetch'] =
-        Settings.getValue<int>(numberOfDaysToFetch, defaultValue: 7)!;
+        Settings.getValue<int>(numberOfDaysToFetch,
+            defaultValue: defaultDaysToFetch)!;
     map['user'] = Settings.getValue<String>(endpointUser, defaultValue: '')!;
     map['pass'] = Settings.getValue<String>(endpointPass, defaultValue: '')!;
     return compute(_getListedReportResults, map);
@@ -62,8 +63,14 @@ class FindMyController {
       for (var e in keyPairs) e.getHashedAdvertisementKey(): e
     };
 
+    // 0 = latest location only. The endpoint returns the newest report first.
     List jsonResults = await ReportsFetcher.fetchLocationReports(
-        hashedKeyKeyPairsMap.keys, daysToFetch, url, map['user'], map['pass']);
+        hashedKeyKeyPairsMap.keys,
+        daysToFetch == 0 ? 7 : daysToFetch,
+        url,
+        map['user'],
+        map['pass']);
+    if (daysToFetch == 0) jsonResults = jsonResults.take(1).toList();
     FindMyLocationReport? latest;
     for (var result in jsonResults) {
       FindMyKeyPair keyPair =

@@ -4,7 +4,7 @@ A small desktop app that sets up DIY trackers for **Apple Find My** and **Google
 
 ![FindMyHaystack Studio](../images/studio.jpg)
 
-* **New Tag** – creates the Apple keys and registers the tag in your Google account, for one or both networks
+* **New Tag** – name, color and icon (the same icons as in the app); creates the Apple keys and registers the tag in your Google account, for one or both networks
 * **Rolling keys** (optional)
   * Apple: the tag switches between up to 50 keys, every 15 minutes to 4 hours
   * Google: the tag computes a new ID every 1024 seconds, like a commercial Find Hub tracker (nRF51/nRF52)

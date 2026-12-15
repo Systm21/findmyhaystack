@@ -22,6 +22,7 @@ import '../preferences/preferences_page.dart';
 import '../preferences/user_preferences_model.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
+import '../theme/network_filter.dart';
 import '../util/format.dart';
 
 class Dashboard extends StatefulWidget {
@@ -46,6 +47,9 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
   double _zoomFrom = 0, _zoomTo = 0;
 
   Accessory? _selected;
+
+  /// Whose locations are shown: 'apple', 'google' or both together (null).
+  String? _network;
   bool _refreshing = false;
   bool _mapReady = false;
   bool _initialFitDone = false;
@@ -119,8 +123,9 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
   void _fitAll() {
     final accessories = Provider.of<AccessoryRegistry>(context, listen: false)
         .accessories
-        .where((a) => a.isActive && a.lastLocation != null)
-        .map((a) => a.lastLocation!)
+        .where((a) => a.isActive)
+        .map((a) => a.fixFor(_network)?.location)
+        .nonNulls
         .toList();
     final here = Provider.of<LocationModel>(context, listen: false).here;
     final points = [...accessories, if (here != null) here];
@@ -136,13 +141,22 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
       _sheet.animateTo(_sheetMid,
           duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
     }
-    if (accessory.lastLocation != null && accessory.isActive) {
-      _flyTo(CameraFit.coordinates(
-          coordinates: [accessory.lastLocation!],
-          padding: EdgeInsets.fromLTRB(
-              48, 96, 48, MediaQuery.sizeOf(context).height * _sheetMid + 24),
-          maxZoom: 16));
-    }
+    _showOnMap(accessory);
+  }
+
+  void _showOnMap(Accessory accessory) {
+    final fix = accessory.fixFor(_network);
+    if (fix == null || !accessory.isActive) return;
+    _flyTo(CameraFit.coordinates(
+        coordinates: [fix.location],
+        padding: EdgeInsets.fromLTRB(
+            48, 96, 48, MediaQuery.sizeOf(context).height * _sheetMid + 24),
+        maxZoom: 16));
+  }
+
+  void _setNetwork(String? network) {
+    setState(() => _network = network);
+    _selected != null ? _showOnMap(_selected!) : _fitAll();
   }
 
   void _deselect() {
@@ -235,6 +249,7 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
                 child: AccessoryMap(
                   mapController: _mapController,
                   selected: _selected,
+                  network: _network,
                   onAccessoryTap: _select,
                   onMapTap: _deselect,
                   onMapReady: () {
@@ -292,6 +307,8 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
                 child: _SheetContent(
                   scrollController: scrollController,
                   selected: _selected,
+                  network: _network,
+                  onNetwork: _setNetwork,
                   refreshing: _refreshing,
                   onSelect: _select,
                   onClose: _deselect,
@@ -309,6 +326,8 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
 class _SheetContent extends StatelessWidget {
   final ScrollController scrollController;
   final Accessory? selected;
+  final String? network;
+  final ValueChanged<String?> onNetwork;
   final bool refreshing;
   final ValueChanged<Accessory> onSelect;
   final VoidCallback onClose;
@@ -317,6 +336,8 @@ class _SheetContent extends StatelessWidget {
   const _SheetContent({
     required this.scrollController,
     required this.selected,
+    required this.network,
+    required this.onNetwork,
     required this.refreshing,
     required this.onSelect,
     required this.onClose,
@@ -370,13 +391,24 @@ class _SheetContent extends StatelessWidget {
                 ? _AccessoryPanel(
                     key: ValueKey(current),
                     accessory: current,
+                    network: network,
+                    onNetwork: onNetwork,
                     refreshing: refreshing,
                     onClose: onClose,
                     onRefresh: () => onRefresh(current),
                     here: locationModel.here,
                     herePlace: locationModel.herePlace,
                   )
-                : _ListHeader(key: const ValueKey('list'), count: accessories.length),
+                : _ListHeader(
+                    key: const ValueKey('list'),
+                    count: accessories.length,
+                    // Only useful with tags in both networks
+                    filter: network != null ||
+                            accessories.any((a) => a.hasApple) &&
+                                accessories.any((a) => a.hasGoogle)
+                        ? NetworkFilter(network: network, onChanged: onNetwork)
+                        : null,
+                  ),
           ),
         ),
         if (current == null) ...[
@@ -409,15 +441,17 @@ class _SheetContent extends StatelessWidget {
               itemBuilder: (context, index) {
                 final accessory = accessories[index];
                 String? distance;
-                if (locationModel.here != null && accessory.lastLocation != null) {
+                final fix = accessory.fixFor(network);
+                if (locationModel.here != null && fix != null) {
                   distance = formatDistance(const Distance()
-                      .as(LengthUnit.Meter, locationModel.here!, accessory.lastLocation!));
+                      .as(LengthUnit.Meter, locationModel.here!, fix.location));
                 }
                 return ReorderableDelayedDragStartListener(
                   key: ValueKey(accessory),
                   index: index,
                   child: AccessoryListItem(
                     accessory: accessory,
+                    network: network,
                     distance: distance,
                     herePlace: locationModel.herePlace,
                     onTap: () => onSelect(accessory),
@@ -436,35 +470,43 @@ class _SheetContent extends StatelessWidget {
 
 class _ListHeader extends StatelessWidget {
   final int count;
+  final Widget? filter;
 
-  const _ListHeader({super.key, required this.count});
+  const _ListHeader({super.key, required this.count, this.filter});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.s, Space.s),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Tags', style: theme.textTheme.headlineMedium),
-                Text(
-                  count == 0 ? 'Apple Find My · Google Find Hub' : '$count ${count == 1 ? 'tag' : 'tags'} · long press to reorder',
-                  style: theme.textTheme.bodySmall?.copyWith(color: secondaryLabel(context)),
-                ),
-              ],
+      child: Column(children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Tags', style: theme.textTheme.headlineMedium),
+                  Text(
+                    count == 0 ? 'Apple Find My · Google Find Hub' : '$count ${count == 1 ? 'tag' : 'tags'} · long press to reorder',
+                    style: theme.textTheme.bodySmall?.copyWith(color: secondaryLabel(context)),
+                  ),
+                ],
+              ),
             ),
+            IconButton.filledTonal(
+              tooltip: 'Add tag',
+              onPressed: () => NewKeyAction.showCreationSheet(context),
+              icon: const Icon(Icons.add),
+            ),
+          ],
+        ),
+        if (filter != null)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.m, right: Space.s),
+            child: filter,
           ),
-          IconButton.filledTonal(
-            tooltip: 'Add tag',
-            onPressed: () => NewKeyAction.showCreationSheet(context),
-            icon: const Icon(Icons.add),
-          ),
-        ],
-      ),
+      ]),
     );
   }
 }
@@ -502,6 +544,8 @@ class _EmptyState extends StatelessWidget {
 
 class _AccessoryPanel extends StatelessWidget {
   final Accessory accessory;
+  final String? network;
+  final ValueChanged<String?> onNetwork;
   final bool refreshing;
   final VoidCallback onClose;
   final VoidCallback onRefresh;
@@ -511,6 +555,8 @@ class _AccessoryPanel extends StatelessWidget {
   const _AccessoryPanel({
     super.key,
     required this.accessory,
+    required this.network,
+    required this.onNetwork,
     required this.refreshing,
     required this.onClose,
     required this.onRefresh,
@@ -522,11 +568,14 @@ class _AccessoryPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     String? distance;
-    if (here != null && accessory.lastLocation != null) {
+    final fix = accessory.fixFor(network);
+    if (here != null && fix != null) {
       distance = formatDistance(
-          const Distance().as(LengthUnit.Meter, here!, accessory.lastLocation!));
+          const Distance().as(LengthUnit.Meter, here!, fix.location));
     }
-    final source = accessory.lastNetwork == 'google' ? 'Google Find Hub' : 'Apple Find My';
+    final source = NetworkFilter.title(network ?? accessory.lastNetwork ?? 'apple');
+    void edit() => Navigator.push(context,
+        MaterialPageRoute(builder: (_) => AccessoryDetail(accessory: accessory)));
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.s, Space.l),
@@ -536,7 +585,12 @@ class _AccessoryPanel extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AccessoryIcon(icon: accessory.icon, color: accessory.color, size: 26),
+              Pressable(
+                onTap: edit,
+                semanticLabel: 'Edit tag',
+                child: AccessoryIcon(
+                    icon: accessory.icon, color: accessory.color, size: 26),
+              ),
               const SizedBox(width: Space.m),
               Expanded(
                 child: Column(
@@ -554,19 +608,23 @@ class _AccessoryPanel extends StatelessWidget {
                     ]),
                     const SizedBox(height: 2),
                     FutureBuilder<Placemark?>(
-                      future: accessory.place,
+                      future: accessory.placeFor(network),
                       builder: (context, snapshot) => Text(
-                        accessory.lastLocation == null
+                        fix == null
                             ? 'No location yet'
-                            : placeName(snapshot.data, accessory.lastLocation, here: herePlace),
+                            : placeName(snapshot.data, fix.location, here: herePlace),
                         style: theme.textTheme.bodyMedium,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      accessory.lastLocation == null
-                          ? (accessory.isActive ? 'Waiting for the first report' : 'Paused')
-                          : '${relativeTime(accessory.datePublished)} · via $source${distance != null ? ' · $distance' : ''}',
+                      fix == null
+                          ? (!accessory.isActive
+                              ? 'Paused'
+                              : accessory.uses(network)
+                                  ? 'Waiting for the first report'
+                                  : 'Not in ${NetworkFilter.title(network)}')
+                          : '${relativeTime(fix.time)} · via $source${distance != null ? ' · $distance' : ''}',
                       style: theme.textTheme.bodySmall?.copyWith(color: secondaryLabel(context)),
                     ),
                   ],
@@ -587,12 +645,13 @@ class _AccessoryPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: Space.l),
-          Row(children: [
-            if (accessory.hasApple) const NetworkBadge(network: 'apple'),
-            if (accessory.hasApple && accessory.hasGoogle) const SizedBox(width: Space.s),
-            if (accessory.hasGoogle) const NetworkBadge(network: 'google'),
-            const Spacer(),
-          ]),
+          if (network != null || accessory.hasApple && accessory.hasGoogle)
+            Padding(
+              padding: const EdgeInsets.only(right: Space.s),
+              child: NetworkFilter(network: network, onChanged: onNetwork),
+            )
+          else
+            NetworkBadge(network: accessory.hasGoogle ? 'google' : 'apple'),
           const SizedBox(height: Space.l),
           Padding(
             padding: const EdgeInsets.only(right: Space.s),
@@ -601,11 +660,11 @@ class _AccessoryPanel extends StatelessWidget {
                 _PanelAction(
                   icon: Icons.directions,
                   label: 'Directions',
-                  onTap: accessory.lastLocation == null
+                  onTap: fix == null
                       ? null
                       : () => MapsLauncher.launchCoordinates(
-                          accessory.lastLocation!.latitude,
-                          accessory.lastLocation!.longitude,
+                          fix.location.latitude,
+                          fix.location.longitude,
                           accessory.name),
                 ),
                 _PanelAction(
@@ -614,7 +673,9 @@ class _AccessoryPanel extends StatelessWidget {
                   onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
-                          builder: (_) => AccessoryHistory(accessory: accessory))),
+                          builder: (_) => AccessoryHistory(
+                              accessory: accessory,
+                              network: accessory.uses(network) ? network : null))),
                 ),
                 _PanelAction(
                   icon: Icons.refresh,
@@ -623,12 +684,9 @@ class _AccessoryPanel extends StatelessWidget {
                   onTap: accessory.isActive && !refreshing ? onRefresh : null,
                 ),
                 _PanelAction(
-                  icon: Icons.tune,
-                  label: 'Details',
-                  onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => AccessoryDetail(accessory: accessory))),
+                  icon: Icons.edit_outlined,
+                  label: 'Edit',
+                  onTap: edit,
                 ),
               ],
             ),

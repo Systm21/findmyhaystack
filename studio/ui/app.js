@@ -33,6 +33,7 @@
   const BATTERY_LABEL = { CR2032: 'CR2032 coin cell', CR2450: 'CR2450 coin cell', CR2477: 'CR2477 coin cell', '2xAAA': '2 × AAA', '2xAA': '2 × AA' };
   const USABLE_CAPACITY = 0.8;  // share of the nominal capacity a tag can really use
   const SHELF_LIFE_YEARS = 7;    // lithium cells lose their charge on the shelf anyway
+  const TAG_ICONS = window.TAG_ICONS;   // icons.js, the same icons as in the app
   const DOCKER_CP = 'docker cp google_secrets.json findmyhaystack:/app/endpoint/data/google_secrets.json\ndocker restart findmyhaystack';
 
   const ICON = {
@@ -59,6 +60,7 @@
     state: null,
     view: 'home',
     tagId: null,
+    editLook: false,    // name, color and icon of the shown tag are unfolded
     draft: null,
     tasks: {},          // kind -> {state, lines, result, error}
     port: null,
@@ -92,6 +94,7 @@
   // ------------------------------------------------------------------ navigation
 
   function navigate(view, tagId = null) {
+    if (tagId !== S.tagId) S.editLook = false;
     S.view = view;
     S.tagId = tagId;
     if (view === 'new' && !S.draft) S.draft = newDraft();
@@ -106,6 +109,7 @@
     return {
       name: '',
       color: COLORS.find((c) => !used.has(c)) || COLORS[0],
+      icon: 'mappin',
       hardware: 'nrf51',
       apple: { enabled: true, rolling: false, count: 12, interval: 30 },
       google: { enabled: signedIn(), rolling: false },
@@ -121,7 +125,7 @@
     list.innerHTML = st.tags.length
       ? st.tags.map((t) => `
         <li><button class="nav-item ${S.view === 'tag' && S.tagId === t.id ? 'selected' : ''}" data-nav="tag" data-id="${t.id}">
-          <span class="nav-icon"><span class="tag-dot" style="background:${esc(t.color)}"></span></span>
+          <span class="nav-icon">${badge(t, 'small')}</span>
           <span class="nav-label">${esc(t.name)}</span>
           <span class="nav-meta">${t.apple ? 'A' : ''}${t.google ? ' G' : ''}</span>
         </button></li>`).join('')
@@ -149,9 +153,32 @@
     }
   }
 
-  function pageHead(title, sub, dot) {
+  /** Round icon of a tag, like the marker in the app. */
+  function badge(t, size) {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(String(t.color).slice(i, i + 2), 16) / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    const light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.337;  // same limit as in the app
+    return `<span class="badge ${size} ${light ? 'light' : ''}" style="background:${esc(t.color)}" aria-hidden="true">${iconSvg(t.icon)}</span>`;
+  }
+
+  function iconSvg(name) {
+    return `<svg viewBox="0 0 24 24"><path d="${(TAG_ICONS[name] || TAG_ICONS.mappin).d}"/></svg>`;
+  }
+
+  /** Rows to choose name, color and icon – for a new tag (prefix '') and an existing one ('tag-'). */
+  function lookRows(t, prefix) {
+    return `
+      <div class="row"><div class="row-text"><div class="row-title">Name</div></div>
+        <input class="field" data-action="${prefix}name" maxlength="40" placeholder="e.g. Keys, Backpack" value="${esc(t.name)}" aria-label="Name" ${prefix ? '' : 'autofocus'}></div>
+      <div class="row"><div class="row-text"><div class="row-title">Color</div></div>
+        <div class="swatches">${COLORS.map((c) => `<button class="swatch ${t.color === c ? 'on' : ''}" style="background:${c}" data-action="${prefix}color" data-value="${c}" aria-label="Color ${c}" aria-pressed="${t.color === c}"></button>`).join('')}</div></div>
+      <div class="row icons-row"><div class="row-text"><div class="row-title">Icon</div></div>
+        <div class="icon-grid">${Object.entries(TAG_ICONS).map(([name, i]) => `<button class="icon-choice ${t.icon === name ? 'on' : ''}" data-action="${prefix}icon" data-value="${name}" title="${i.label}" aria-label="${i.label}" aria-pressed="${t.icon === name}">${iconSvg(name)}</button>`).join('')}</div></div>`;
+  }
+
+  function pageHead(title, sub, tag) {
     return `<header class="page-head">
-      <h1 class="page-title">${dot ? `<span class="title-dot" style="background:${esc(dot)}"></span>` : ''}${title}</h1>
+      <h1 class="page-title">${tag ? badge(tag, 'large') : ''}${title}</h1>
       ${sub ? `<p class="page-sub">${sub}</p>` : ''}
     </header>`;
   }
@@ -197,11 +224,7 @@
     const task = S.tasks['create-tag'];
     const busy = task?.state === 'running';
 
-    const tagGroup = `
-      <div class="row"><div class="row-text"><div class="row-title">Name</div></div>
-        <input class="field" data-action="name" maxlength="40" placeholder="e.g. Keys, Backpack" value="${esc(d.name)}" autofocus></div>
-      <div class="row"><div class="row-text"><div class="row-title">Color</div></div>
-        <div class="swatches">${COLORS.map((c) => `<button class="swatch ${d.color === c ? 'on' : ''}" style="background:${c}" data-action="color" data-value="${c}" aria-label="Color ${c}"></button>`).join('')}</div></div>
+    const tagGroup = `${lookRows(d, '')}
       <div class="row"><div class="row-text"><div class="row-title">Hardware</div>
         <div class="row-detail">${esc(HW_HELP[d.hardware].title)} · hover a choice for examples</div></div>
         <div class="segmented" role="radiogroup">${hw}</div></div>`;
@@ -413,7 +436,14 @@
         ${t.google.id ? `<button class="btn plain" data-action="copy" data-value="${esc(t.google.id)}" aria-label="Copy">${ICON.copy}</button>` : ''}</div>
       <div class="row sub"><span class="row-icon" aria-hidden="true"></span><div class="row-text"><div class="row-detail">${t.google.rolling ? 'Rolling: the ID changes every 1024 seconds' : `ID <span class="mono">${esc(t.google.eid || '')}</span>`}</div></div></div>` : '';
 
-    return `${pageHead(esc(t.name), sub, t.color)}
+    const look = `
+      <button class="row row-button" data-action="edit-look" aria-expanded="${S.editLook}"><div class="row-text"><div class="row-title">Name, color and icon</div>
+        <div class="row-detail">How the tag looks here and in the import file for the app</div></div>${ICON.chevron}</button>
+      ${S.editLook ? lookRows(t, 'tag-') : ''}`;
+    const lookFooter = S.editLook ? 'A tag that is already in the app keeps its look there – change it in the app under Edit.' : '';
+
+    return `${pageHead(esc(t.name), sub, t)}
+      ${section('Appearance', look, lookFooter)}
       ${section('Battery', powerBody, powerFooter)}
       ${section('Flash', flashBody, flashFooter, 1)}
       ${section('Add to the app', appBody, appFooter, 2)}
@@ -604,6 +634,7 @@
       // new tag form
       case 'name': d.name = el.value; return;
       case 'color': d.color = el.dataset.value; break;
+      case 'icon': d.icon = el.dataset.value; break;
       case 'hardware': d.hardware = el.dataset.value; break;
       case 'apple': d.apple.enabled = el.checked; break;
       case 'apple-rolling': d.apple.rolling = el.checked; break;
@@ -617,6 +648,16 @@
         return;
       }
       // tag
+      case 'edit-look': S.editLook = !S.editLook; break;
+      case 'tag-name':
+      case 'tag-color':
+      case 'tag-icon': {
+        const value = el.dataset.value ?? el.value;
+        const res = await api().edit_tag(t.id, { [action.slice(4)]: value });
+        if (!res.ok) toast(res.error, 'error');
+        await refresh();
+        break;
+      }
       case 'port': S.port = el.value; return;
       case 'battery':
       case 'google-interval': {
@@ -714,7 +755,7 @@
   });
   document.addEventListener('change', (ev) => {
     const el = ev.target.closest('[data-action]');
-    if (el && (el.type === 'checkbox' || el.tagName === 'SELECT')) handleAction(el, ev);
+    if (el && (el.type === 'checkbox' || el.tagName === 'SELECT' || el.dataset.action === 'tag-name')) handleAction(el, ev);
   });
   document.addEventListener('input', (ev) => {
     const el = ev.target.closest('[data-action="name"]');

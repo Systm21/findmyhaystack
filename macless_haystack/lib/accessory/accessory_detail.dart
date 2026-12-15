@@ -77,10 +77,10 @@ class _AccessoryDetailState extends State<AccessoryDetail> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(edited.name)),
+      appBar: AppBar(title: const Text('Edit tag')),
       body: ListView(
         children: [
-          AccessoryAppearanceEditor(accessory: edited, onChanged: _apply),
+          AccessoryPreview(accessory: edited),
           GroupedSection(children: [
             Padding(
               padding: const EdgeInsets.all(Space.m),
@@ -110,10 +110,11 @@ class _AccessoryDetailState extends State<AccessoryDetail> {
               },
             ),
           ]),
+          AccessoryAppearanceEditor(accessory: edited, onChanged: _apply),
           GroupedSection(
             header: 'Networks',
             footer:
-                'One tag can send to both networks. Locations from both appear together on the map.',
+                'One tag can send to both networks. Locations from both appear together, or separately with the All, Apple and Google switch.',
             children: [
               ListTile(
                 leading: Icon(Icons.apple,

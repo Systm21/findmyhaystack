@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_settings_screens/flutter_settings_screens.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:macless_haystack/accessory/accessory_battery.dart';
+import 'package:macless_haystack/accessory/accessory_icon_model.dart';
 import 'package:macless_haystack/accessory/accessory_model.dart';
 import 'package:macless_haystack/accessory/accessory_registry.dart';
 import 'package:macless_haystack/findMy/models.dart';
@@ -71,7 +74,7 @@ Future<List<FindMyLocationReport>> fillDefaultLocations(
   return reports;
 }
 
-void expectEntry(Pair entry, double lat, double lon, DateTime start,
+void expectEntry(dynamic entry, double lat, double lon, DateTime start,
     DateTime end) {
   expect(entry.location, LatLng(lat, lon));
   expect(entry.start, start);
@@ -111,7 +114,6 @@ void main() {
 
       expect(accessory.locationHistory.length, 1);
       expectEntry(accessory.locationHistory[0], 1, 2, at(6), at(10));
-      expect(accessory.latestHistoryEntry(), at(10));
       expect(accessory.datePublished, at(10));
       expect(accessory.lastLocation, const LatLng(1, 2));
       expect(accessory.lastNetwork, 'apple');
@@ -127,8 +129,6 @@ void main() {
       expectEntry(history[1], 2, 2, at(10), at(10));
       expectEntry(history[2], 1, 2, at(12), at(12));
 
-      // latestHistoryEntry is the end of the first stored entry
-      expect(accessory.latestHistoryEntry(), at(9));
       expect(accessory.datePublished, at(12));
       expect(accessory.lastLocation, const LatLng(1, 2));
     });
@@ -171,7 +171,6 @@ void main() {
       final history = accessory.locationHistory;
       expect(history.length, 3);
       expectEntry(history[2], 1, 2, at(12), at(8, 0, 2));
-      expect(accessory.latestHistoryEntry(), at(9));
       expect(accessory.datePublished, at(8, 0, 2));
       expect(accessory.lastLocation, const LatLng(1, 2));
     });
@@ -196,7 +195,7 @@ void main() {
       await registry
           .fillLocationHistory([appleReport(4, 5, at(8, 30))], accessory);
 
-      final history = accessory.getSortedLocationHistory();
+      final history = accessory.historyFor(null);
       expect(history.length, 5);
       expectEntry(history[0], 1, 2, at(8), at(8));
       expectEntry(history[1], 4, 5, at(8, 30), at(8, 30));
@@ -221,7 +220,7 @@ void main() {
       await registry
           .fillLocationHistory([appleReport(4, 5, at(10, 30))], accessory);
 
-      final history = accessory.getSortedLocationHistory();
+      final history = accessory.historyFor(null);
       expect(history.length, 5);
       expectEntry(history[0], 1, 2, at(8), at(9));
       expectEntry(history[1], 2, 2, at(10), at(10));
@@ -238,7 +237,7 @@ void main() {
         appleReport(4, 5, at(9)),
       ], accessory);
 
-      final history = accessory.getSortedLocationHistory();
+      final history = accessory.historyFor(null);
       expect(history.length, 3);
       expectEntry(history[0], 1, 2, at(8), at(9));
       expect(accessory.datePublished, at(12));
@@ -255,7 +254,6 @@ void main() {
       final history = accessory.locationHistory;
       expect(history.length, 4);
       expectEntry(history[3], 1, 3, at(8, 0, 2), at(8, 0, 2));
-      expect(accessory.latestHistoryEntry(), at(9));
       expect(accessory.datePublished, at(8, 0, 2));
       expect(accessory.lastLocation, const LatLng(1, 3));
     });
@@ -355,11 +353,96 @@ void main() {
         googleReport(3, 4, at(11)),
       ], accessory);
 
-      final history = accessory.locationHistory;
+      final history = accessory.historyFor(null);
       expect(history.length, 2);
       // Locations closer than 0.001° are the same stay, whichever network saw them
       expectEntry(history[0], 1, 2, at(8), at(10));
+      expect(history[0].networks, {'apple', 'google'});
       expectEntry(history[1], 3, 4, at(11), at(11));
+      expect(history[1].networks, {'google'});
+    });
+
+    test('each network also has its own history and last position', () async {
+      await registry.fillLocationHistory([
+        appleReport(1, 2, at(8)),
+        googleReport(3, 4, at(9)),
+        appleReport(1, 2, at(10)),
+        googleReport(3, 4, at(11)),
+      ], accessory);
+      accessory.googleId = 'g1';
+
+      expect(accessory.historyFor(null).length, 4);
+      expectEntry(accessory.historyFor('apple').single, 1, 2, at(8), at(10));
+      expectEntry(accessory.historyFor('google').single, 3, 4, at(9), at(11));
+      expect(accessory.fixFor('apple')!.location, const LatLng(1, 2));
+      expect(accessory.fixFor('apple')!.time, at(10));
+      expect(accessory.fixFor('google')!.time, at(11));
+      expect(accessory.fixFor(null)!.location, const LatLng(3, 4));
+    });
+
+    test('a network the tag does not use has no position', () async {
+      await registry.fillLocationHistory([appleReport(1, 2, at(8))], accessory);
+      expect(accessory.fixFor('google'), isNull);
+      expect(accessory.historyFor('google'), isEmpty);
+    });
+  });
+
+  group('stored data', () {
+    test('positions and history keep their network', () async {
+      accessory.googleId = 'g1';
+      accessory.datePublished = at(7);
+      await registry.fillLocationHistory(
+          [appleReport(1, 2, at(8)), googleReport(3, 4, at(9))], accessory);
+
+      final copy = Accessory.fromJson(jsonDecode(jsonEncode(accessory)));
+      copy.addLocationHistory(jsonDecode(jsonEncode(accessory.locationHistory)));
+
+      expect(copy.fixFor('apple')!.location, const LatLng(1, 2));
+      expect(copy.fixFor('google')!.time, at(9));
+      expectEntry(copy.historyFor('apple').single, 1, 2, at(8), at(8));
+      expectEntry(copy.historyFor('google').single, 3, 4, at(9), at(9));
+    });
+
+    test('history of an older version: network known if the tag has only one', () {
+      final old = [
+        {'lat': 1.0, 'lon': 2.0, 'start': '2024-01-01T08:00:00', 'end': '2024-01-01T09:00:00'}
+      ];
+      accessory.addLocationHistory(old);
+      expect(accessory.historyFor('apple').length, 1);
+
+      final both = newAccessory(locationModel, googleId: 'g1')..addLocationHistory(old);
+      expect(both.historyFor('apple'), isEmpty);
+      expect(both.historyFor(null).length, 1);
+    });
+
+    test('read reports are remembered as long as they can come again', () {
+      int daysAgo(int days) => DateTime.now()
+          .subtract(Duration(days: days))
+          .millisecondsSinceEpoch;
+      accessory.hashesWithTS.addAll({
+        'apple-0006': daysAgo(6),
+        'apple-0009': daysAgo(9),
+        'g:google0029': daysAgo(29),
+        'g:google0033': daysAgo(33),
+      });
+      accessory.removeOldHashes();
+      expect(accessory.hashesWithTS.keys, ['apple-0006', 'g:google0029']);
+    });
+
+    test('a Google report read by an older version is not read again', () {
+      final report = googleReport(1, 2, at(8));
+      final hash = report.hash!;
+      accessory.hashesWithTS[hash.substring(hash.length - 10)] =
+          DateTime.now().millisecondsSinceEpoch;
+      expect(accessory.markAsRead(report), isFalse);
+      expect(accessory.hashesWithTS.keys.last, startsWith('g:'));
+    });
+
+    test('every icon of the picker has a glyph and a label', () {
+      for (final name in AccessoryIconModel.icons) {
+        expect(AccessoryIconModel.mapIcon(name), isNotNull, reason: name);
+        expect(AccessoryIconModel.labels[name], isNotNull, reason: name);
+      }
     });
   });
 
@@ -408,7 +491,7 @@ void main() {
       expect(tag.lastNetwork, 'google');
       expect(tag.hasChangedFlag, isTrue);
       expect(registry.lastWarnings, isEmpty);
-      expect(tag.locationHistory.length, 4);
+      expect(tag.historyFor(null).length, 4);
     });
 
     test('newest report of both networks wins (Apple newer)', () async {
@@ -459,6 +542,24 @@ void main() {
       expectEntry(tag.locationHistory[0], 1, 2, at(8), at(9));
       verify(storage.write(key: historyStorageKey, value: anyNamed('value')))
           .called(1);
+    });
+
+    test('30 days of history are stored', () async {
+      final tag = newAccessory(locationModel);
+      final now = DateTime.now();
+      appleReports['apple-key'] = [
+        appleReport(1, 2, now.subtract(const Duration(days: 40))),
+        appleReport(3, 4, now.subtract(const Duration(days: 25))),
+        appleReport(5, 6, now),
+      ];
+      await refresh([tag]);
+
+      final stored = verify(storage.write(
+              key: historyStorageKey, value: captureAnyNamed('value')))
+          .captured
+          .single as String;
+      final entries = jsonDecode(stored)[tag.id] as List;
+      expect(entries.map((e) => e['lat']), [3, 5]);
     });
 
     test('an invalid newest report does not become the last location',

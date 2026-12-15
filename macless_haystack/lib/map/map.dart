@@ -69,6 +69,9 @@ Marker hereMarker(LatLng here) => Marker(
 class AccessoryMap extends StatelessWidget {
   final MapController mapController;
   final Accessory? selected;
+
+  /// Show the positions from this network only; null for the newest of both.
+  final String? network;
   final ValueChanged<Accessory>? onAccessoryTap;
   final VoidCallback? onMapTap;
   final VoidCallback? onMapReady;
@@ -78,6 +81,7 @@ class AccessoryMap extends StatelessWidget {
     super.key,
     required this.mapController,
     this.selected,
+    this.network,
     this.onAccessoryTap,
     this.onMapTap,
     this.onMapReady,
@@ -89,7 +93,7 @@ class AccessoryMap extends StatelessWidget {
         (BuildContext context, AccessoryRegistry accessoryRegistry,
             LocationModel locationModel, Widget? child) {
       final visible = accessoryRegistry.accessories
-          .where((a) => a.isActive && a.lastLocation != null)
+          .where((a) => a.isActive && a.fixFor(network) != null)
           .toList();
       // Draw the selected accessory last so it is on top
       if (selected != null && visible.remove(selected)) visible.add(selected!);
@@ -117,7 +121,7 @@ class AccessoryMap extends StatelessWidget {
               return Marker(
                 width: 64,
                 height: 64,
-                point: accessory.lastLocation!,
+                point: accessory.fixFor(network)!.location,
                 child: GestureDetector(
                   onTap: () => onAccessoryTap?.call(accessory),
                   child: Center(

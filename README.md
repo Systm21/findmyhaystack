@@ -11,7 +11,7 @@ FindMyHaystack is a fork of [Macless Haystack](https://github.com/dchristl/macle
 
 - **One tag, two networks.** The firmware for nRF51/nRF52 and ESP32 alternates between an OpenHaystack (Apple) advertisement
   and a Find Hub (FMDN) advertisement. iPhones and Android phones nearby both report its position.
-- **One app.** Locations from both networks appear together on the map; each location shows which network found it.
+- **One app.** Locations from both networks appear together on the map; each location shows which network found it, and a switch shows only Apple or only Google.
 - **One endpoint.** The Docker endpoint talks to Apple (via Anisette) and to Google (via the Nova/Spot APIs of
   [GoogleFindMyTools](https://github.com/leonboe1/GoogleFindMyTools)). It keeps a location history for Google tags,
   because Google itself only returns the latest positions, and it keeps your DIY tags announced to Google.
@@ -47,7 +47,7 @@ FindMyHaystack is a fork of [Macless Haystack](https://github.com/dchristl/macle
 |---|---|---|
 | Keys | key pair created in the app or with `generate_keys.py`; private key stays on the phone | tag registered in your Google account; the endpoint decrypts with your account keys |
 | Login on the endpoint | Apple ID with SMS 2FA, Anisette server | one-time login on a desktop with Chrome (`google_setup.py`) |
-| History | Apple keeps 7 days | Google returns the latest positions only; the endpoint stores them (30 days by default) |
+| History | Apple keeps 7 days; the app stores what it has loaded for 30 days | Google returns the latest positions only; the endpoint stores them (30 days by default) |
 
 ## Setup
 
@@ -141,7 +141,7 @@ Other ways to add tags:
   `python endpoint/google_setup.py --register "My tag"`.
 - **From JSON file**: the `PREFIX_devices.json` of `generate_keys.py` or a file exported from this app.
 - **Apple private key**: an existing OpenHaystack key.
-- To add Google to an existing Apple tag later, open the tag → **Details → Add Google Find Hub**, then flash the firmware again with both keys.
+- To add Google to an existing Apple tag later, open the tag → **Edit → Add Google Find Hub**, then flash the firmware again with both keys.
 
 </details>
 

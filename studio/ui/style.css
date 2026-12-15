@@ -117,8 +117,13 @@ svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1
 .nav-icon svg { width: 18px; height: 18px; }
 .nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-meta { font-size: 0.75rem; color: var(--label-3); display: flex; gap: 3px; }
-.tag-dot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
-.nav-item.selected .tag-dot { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
+/* Round tag icon, like the marker in the app */
+.badge { display: inline-grid; place-items: center; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
+.badge svg { width: 60%; height: 60%; fill: #fff; stroke: none; }
+.badge.light svg { fill: rgba(0, 0, 0, 0.87); }
+.badge.small { width: 20px; height: 20px; }
+.badge.large { width: 40px; height: 40px; }
+.nav-item.selected .badge { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85); }
 .google-dot::after {
   content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--label-3);
 }
@@ -146,7 +151,6 @@ svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1
   display: flex; align-items: center; gap: 12px;
 }
 .page-sub { margin: 6px 0 0; color: var(--label-2); font-size: 0.95rem; }
-.title-dot { width: 22px; height: 22px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
 
 /* ------------------------------------------------------------------ grouped sections */
 
@@ -253,6 +257,21 @@ select.select {
 .swatch.on::after {
   content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--label-3);
 }
+
+.icons-row { align-items: flex-start; }
+.icon-grid { display: grid; grid-template-columns: repeat(10, 34px); gap: 6px; justify-content: end; }
+.icon-choice {
+  width: 34px; height: 34px; border: 0; border-radius: var(--radius-sm); display: grid; place-items: center; cursor: default;
+  background: var(--fill); color: var(--label-2); transition: transform var(--t) var(--spring);
+}
+.icon-choice svg { width: 20px; height: 20px; fill: currentColor; stroke: none; }
+.icon-choice:hover { background: var(--fill-strong); }
+.icon-choice:active { transform: scale(0.9); }
+.icon-choice.on { background: var(--accent); color: #fff; }
+@media (max-width: 860px) { .icon-grid { grid-template-columns: repeat(8, 34px); } }
+button.row-button { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: default; }
+button.row-button:active { background: var(--fill); }
+button.row-button[aria-expanded="true"] .chev { transform: rotate(90deg); }
 
 /* ------------------------------------------------------------------ buttons */
 

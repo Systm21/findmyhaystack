@@ -54,7 +54,7 @@ class _AccessoryGenerationState extends State<AccessoryGeneration> {
         newAccessory.googleId = registration.id;
         newAccessory.googleName = registration.name;
         if (registration.id == null) {
-          googleError = 'Registered, but not listed by Google yet. Link it later in Details.';
+          googleError = 'Registered, but not listed by Google yet. Link it later under Edit.';
         }
       } catch (e) {
         googleError = e.toString();
@@ -86,8 +86,7 @@ class _AccessoryGenerationState extends State<AccessoryGeneration> {
         key: _formKey,
         child: ListView(
           children: [
-            AccessoryAppearanceEditor(
-                accessory: newAccessory, onChanged: () => setState(() {})),
+            AccessoryPreview(accessory: newAccessory),
             GroupedSection(children: [
               Padding(
                 padding: const EdgeInsets.all(Space.m),
@@ -102,6 +101,8 @@ class _AccessoryGenerationState extends State<AccessoryGeneration> {
                 ),
               ),
             ]),
+            AccessoryAppearanceEditor(
+                accessory: newAccessory, onChanged: () => setState(() {})),
             FutureBuilder<GoogleStatus?>(
               future: _googleStatus,
               builder: (context, snapshot) {

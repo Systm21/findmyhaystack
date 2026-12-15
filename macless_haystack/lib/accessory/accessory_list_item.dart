@@ -5,10 +5,14 @@ import 'package:macless_haystack/accessory/accessory_icon.dart';
 import 'package:macless_haystack/accessory/accessory_model.dart';
 import 'package:macless_haystack/theme/app_theme.dart';
 import 'package:macless_haystack/theme/motion.dart';
+import 'package:macless_haystack/theme/network_filter.dart';
 import 'package:macless_haystack/util/format.dart';
 
 class AccessoryListItem extends StatefulWidget {
   final Accessory accessory;
+
+  /// Show the position from this network only; null for the newest of both.
+  final String? network;
   final String? distance;
   final Placemark? herePlace;
   final VoidCallback onTap;
@@ -17,6 +21,7 @@ class AccessoryListItem extends StatefulWidget {
     super.key,
     required this.accessory,
     required this.onTap,
+    this.network,
     this.distance,
     this.herePlace,
   });
@@ -31,6 +36,8 @@ class AccessoryListItemState extends State<AccessoryListItem> {
   @override
   Widget build(BuildContext context) {
     final accessory = widget.accessory;
+    final fix = accessory.fixFor(widget.network);
+    final shown = widget.network ?? accessory.lastNetwork;
     final theme = Theme.of(context);
     if (accessory.hasChangedFlag && !_highlight) {
       // Briefly tint the row when a new location arrived (status feedback)
@@ -58,7 +65,7 @@ class AccessoryListItemState extends State<AccessoryListItem> {
           borderRadius: BorderRadius.circular(Radii.m),
         ),
         child: Opacity(
-          opacity: accessory.isActive ? 1 : 0.45,
+          opacity: accessory.isActive && accessory.uses(widget.network) ? 1 : 0.45,
           child: Row(
             children: [
               AccessoryIcon(icon: accessory.icon, color: accessory.color, size: 22),
@@ -79,13 +86,15 @@ class AccessoryListItemState extends State<AccessoryListItem> {
                     ]),
                     const SizedBox(height: 2),
                     FutureBuilder<Placemark?>(
-                      future: accessory.place,
+                      future: accessory.placeFor(widget.network),
                       builder: (context, snapshot) {
                         final subtitle = !accessory.isActive
                             ? 'Paused'
-                            : accessory.lastLocation == null
-                                ? relativeTime(null)
-                                : '${placeName(snapshot.data, accessory.lastLocation, here: widget.herePlace)} · ${relativeTime(accessory.datePublished)}';
+                            : !accessory.uses(widget.network)
+                                ? 'Not in ${NetworkFilter.title(widget.network)}'
+                                : fix == null
+                                    ? relativeTime(null)
+                                    : '${placeName(snapshot.data, fix.location, here: widget.herePlace)} · ${relativeTime(fix.time)}';
                         return Text(subtitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -109,13 +118,13 @@ class AccessoryListItemState extends State<AccessoryListItem> {
                     if (accessory.hasApple)
                       NetworkBadge(
                           network: 'apple',
-                          dimmed: accessory.lastNetwork == 'google'),
+                          dimmed: shown == 'google'),
                     if (accessory.hasApple && accessory.hasGoogle)
                       const SizedBox(width: 4),
                     if (accessory.hasGoogle)
                       NetworkBadge(
                           network: 'google',
-                          dimmed: accessory.lastNetwork != 'google'),
+                          dimmed: shown != 'google'),
                   ]),
                 ],
               ),

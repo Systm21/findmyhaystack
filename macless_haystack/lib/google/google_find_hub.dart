@@ -166,7 +166,7 @@ class GoogleFindHub {
     final idList = ids.toSet().toList();
     if (idList.isEmpty) return {};
     final json = await _request('POST', '/google/reports',
-        body: {'ids': idList, 'days': days == 0 ? 1 : days, 'refresh': true});
+        body: {'ids': idList, 'days': days == 0 ? 30 : days, 'refresh': true});
     final result = <String, List<FindMyLocationReport>>{
       for (final id in idList) id: []
     };

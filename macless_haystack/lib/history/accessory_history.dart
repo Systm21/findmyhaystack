@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
@@ -8,13 +9,17 @@ import 'package:macless_haystack/accessory/accessory_model.dart';
 import 'package:macless_haystack/map/map.dart';
 import 'package:macless_haystack/theme/app_theme.dart';
 import 'package:macless_haystack/theme/motion.dart';
+import 'package:macless_haystack/theme/network_filter.dart';
 
 class AccessoryHistory extends StatefulWidget {
   final Accessory accessory;
 
+  /// The network to start with; null for both together.
+  final String? network;
+
   /// Full screen map with the previous locations of [accessory],
   /// connected chronologically.
-  const AccessoryHistory({super.key, required this.accessory});
+  const AccessoryHistory({super.key, required this.accessory, this.network});
 
   @override
   State<StatefulWidget> createState() => _AccessoryHistoryState();
@@ -23,26 +28,38 @@ class AccessoryHistory extends StatefulWidget {
 class _AccessoryHistoryState extends State<AccessoryHistory> {
   final MapController _mapController = MapController();
 
-  static const _dayOptions = [1, 2, 3, 7, 14, 30];
+  static const _dayOptions = [1, 2, 3, 7, 14, historyDays];
   int numberOfDays = 7;
   bool showLine = true;
   bool showPoints = true;
-  Pair<dynamic, dynamic>? selected;
+  late String? network = widget.network;
+  HistoryEntry? selected;
 
   @override
   void initState() {
     super.initState();
-    final latest = widget.accessory.latestHistoryEntry();
-    final age = DateTime.now().difference(latest).inDays + 1;
-    numberOfDays = _dayOptions.firstWhere((d) => d >= min(age, 7), orElse: () => 30);
+    // A week, or more if there is nothing in it
+    final history = widget.accessory.historyFor(network);
+    if (history.isEmpty) return;
+    final age = DateTime.now().difference(history.last.end).inDays + 1;
+    numberOfDays = _dayOptions.firstWhere((d) => d >= max(age, 7), orElse: () => historyDays);
   }
 
-  List<Pair<dynamic, dynamic>> get _entries {
+  List<HistoryEntry> get _entries {
     final cutoff = DateTime.now().subtract(Duration(days: numberOfDays));
     return widget.accessory
-        .getSortedLocationHistory()
+        .historyFor(network)
         .where((e) => e.end.isAfter(cutoff))
         .toList();
+  }
+
+  void _show({int? days, required String? from}) {
+    setState(() {
+      numberOfDays = days ?? numberOfDays;
+      network = from;
+      selected = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _fit());
   }
 
   void _fit() {
@@ -59,7 +76,7 @@ class _AccessoryHistoryState extends State<AccessoryHistory> {
     ));
   }
 
-  double _pointSize(Pair<dynamic, dynamic> entry) {
+  double _pointSize(HistoryEntry entry) {
     // Longer stays get bigger dots: one step every 6 hours, max. 4 steps.
     final steps = min((entry.end.difference(entry.start).inHours / 6).floor() + 1, 4);
     return 10.0 + steps * 4;
@@ -227,21 +244,28 @@ class _AccessoryHistoryState extends State<AccessoryHistory> {
                 GlassSurface(
                   thick: true,
                   padding: const EdgeInsets.all(Space.s),
-                  child: SegmentedButton<int>(
-                    showSelectedIcon: false,
-                    segments: [
-                      for (final d in _dayOptions)
-                        ButtonSegment(value: d, label: Text(d == 1 ? '24 h' : '$d d')),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    if (widget.accessory.hasApple && widget.accessory.hasGoogle) ...[
+                      NetworkFilter(network: network, onChanged: (n) => _show(from: n)),
+                      const SizedBox(height: Space.s),
                     ],
-                    selected: {numberOfDays},
-                    onSelectionChanged: (value) {
-                      setState(() {
-                        numberOfDays = value.first;
-                        selected = null;
-                      });
-                      WidgetsBinding.instance.addPostFrameCallback((_) => _fit());
-                    },
-                  ),
+                    SizedBox(
+                      width: double.infinity,
+                      child: CupertinoSlidingSegmentedControl<int>(
+                        groupValue: numberOfDays,
+                        children: {
+                          for (final d in _dayOptions)
+                            d: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: Space.s),
+                              child: Text(d == 1 ? '24 h' : '$d d',
+                                  maxLines: 1,
+                                  style: theme.textTheme.titleSmall?.copyWith(fontSize: 14)),
+                            ),
+                        },
+                        onValueChanged: (d) => _show(days: d, from: network),
+                      ),
+                    ),
+                  ]),
                 ),
               ],
             ),
@@ -253,7 +277,7 @@ class _AccessoryHistoryState extends State<AccessoryHistory> {
 }
 
 class _EntryCard extends StatelessWidget {
-  final Pair<dynamic, dynamic> entry;
+  final HistoryEntry entry;
 
   const _EntryCard({required this.entry});
 
@@ -287,6 +311,12 @@ class _EntryCard extends StatelessWidget {
               ],
             ),
           ),
+          for (final network in const ['apple', 'google'])
+            if (entry.networks.contains(network))
+              Padding(
+                padding: const EdgeInsets.only(left: Space.xs),
+                child: NetworkBadge(network: network),
+              ),
         ],
       ),
     );

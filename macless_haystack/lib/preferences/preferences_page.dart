@@ -91,7 +91,8 @@ class _PreferencesPageState extends State<PreferencesPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final days = Settings.getValue<int>(numberOfDaysToFetch, defaultValue: 7)!;
+    final days = Settings.getValue<int>(numberOfDaysToFetch,
+        defaultValue: defaultDaysToFetch)!;
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
@@ -167,6 +168,9 @@ class _PreferencesPageState extends State<PreferencesPage> {
           ),
           GroupedSection(
             header: 'Locations',
+            footer: 'Apple only keeps locations for 7 days. The app stores what it has '
+                'loaded for 30 days, so refresh at least once a week for a complete Apple history. '
+                'Google locations are collected by your endpoint.',
             children: [
               SwitchListTile(
                 title: const Text('Refresh on startup'),
@@ -184,7 +188,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
                   borderRadius: BorderRadius.circular(Radii.m),
                   items: [
                     const DropdownMenuItem(value: 0, child: Text('Latest only')),
-                    for (var d = 1; d <= 7; d++)
+                    for (final d in {1, 2, 3, 7, 14, 30, if (days > 0) days}.toList()..sort())
                       DropdownMenuItem(value: d, child: Text(d == 1 ? '1 day' : '$d days')),
                   ],
                   onChanged: (v) async {

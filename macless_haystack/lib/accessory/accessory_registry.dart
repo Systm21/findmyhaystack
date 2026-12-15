@@ -106,7 +106,8 @@ class AccessoryRegistry extends ChangeNotifier {
         .where((a) => a.hasGoogle)
         .map((a) => a.googleId!)
         .toList();
-    final days = Settings.getValue<int>(numberOfDaysToFetch, defaultValue: 7)!;
+    final days = Settings.getValue<int>(numberOfDaysToFetch,
+        defaultValue: defaultDaysToFetch)!;
     final Future<Map<String, List<FindMyLocationReport>>> googleRequest =
         googleIds.isEmpty
             ? Future.value(<String, List<FindMyLocationReport>>{})
@@ -223,7 +224,7 @@ class AccessoryRegistry extends ChangeNotifier {
       Accessory key = entry.key;
       Future<List<Pair<dynamic, dynamic>>> future = entry.value;
       List<Pair<dynamic, dynamic>> result = await future;
-      var nowMinusDays = DateTime.now().subtract(const Duration(days: 7));
+      var nowMinusDays = DateTime.now().subtract(const Duration(days: historyDays));
       var upperDayLimit =
           DateTime(nowMinusDays.year, nowMinusDays.month, nowMinusDays.day);
       var filtered = result
@@ -290,26 +291,24 @@ class AccessoryRegistry extends ChangeNotifier {
       List<FindMyLocationReport> reports, Accessory accessory) async {
     List<FindMyLocationReport> decryptedReports = [];
     //Decrypt only reports that are not already decrypted
-    Set<String> hashes = {};
     int count = 0;
     //This will be achieved by saving the hash(payload) of all already decrypted reports
     for (var i = 0; i < reports.length; i++) {
-      var currHash = reports[i].hash;
-      if (!accessory.containsHash(currHash)) {
-        accessory.addDecryptedHash(currHash);
-        logger.d('Decrypting report $i of ${reports.length} with id $currHash');
+      if (accessory.markAsRead(reports[i])) {
+        logger.d('Decrypting report $i of ${reports.length} with id ${reports[i].hash}');
         await reports[i].decrypt();
         decryptedReports.add(reports[i]);
       } else {
         count++;
       }
-
-      hashes.add(currHash!);
     }
     logger.d(
         '${reports.length - count} reports decrypted. Decryption of $count reports skipped, because they are already fetched and decrypted.');
     //All hashes, that are not in the reports anymore can be deleted, because they are out of time
     accessory.removeOldHashes();
+    reports
+        .where((r) => !r.isEncrypted() && hasValidCoordinates(r))
+        .forEach(accessory.updateFix);
     //Sort by date
     decryptedReports.sort((a, b) {
       var aDate = a.timestamp ?? DateTime(1970);
@@ -394,6 +393,7 @@ class AccessoryRegistry extends ChangeNotifier {
     accessory.lastBatteryStatus = null;
     accessory.lastLocation = null;
     accessory.lastNetwork = null;
+    accessory.networkFixes.clear();
     accessory.hashesWithTS.clear();
     accessory.datePublished = DateTime(1970);
     accessory.place = Future.value(null);

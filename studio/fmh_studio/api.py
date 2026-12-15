@@ -7,6 +7,7 @@ window.fmhEvent({type, ...}).
 """
 import json
 import logging
+import re
 import sys
 import threading
 import time
@@ -177,7 +178,7 @@ class Api:
                 'appId': keys.new_app_id(),
                 'name': name,
                 'color': options.get('color') or '#0A84FF',
-                'icon': 'mappin',
+                'icon': _icon(options.get('icon')) or 'mappin',
                 'hardware': hardware,
                 'created': int(time.time()),
                 'apple': None,
@@ -235,12 +236,26 @@ class Api:
         self._store.delete(tag_id)
         return {'ok': True}
 
-    def rename_tag(self, tag_id, name):
+    def edit_tag(self, tag_id, options):
+        """options: any of {name, color, icon}. Only the look; keys and firmware stay the same."""
         tag = self._store.get(tag_id)
-        if tag and name.strip():
-            tag['name'] = name.strip()[:40]
-            self._store.save(tag)
-        return _public_tag(tag) if tag else None
+        if not tag:
+            return {'ok': False, 'error': 'Tag not found.'}
+        if 'name' in options:
+            name = str(options['name']).strip()[:40]
+            if not name:
+                return {'ok': False, 'error': 'Enter a name.'}
+            tag['name'] = name
+        if 'color' in options:
+            if not re.fullmatch(r'#[0-9A-Fa-f]{6}', str(options['color'])):
+                return {'ok': False, 'error': 'Unknown color.'}
+            tag['color'] = options['color']
+        if 'icon' in options:
+            if not _icon(options['icon']):
+                return {'ok': False, 'error': 'Unknown icon.'}
+            tag['icon'] = options['icon']
+        self._store.save(tag)
+        return {'ok': True, 'tag': _public_tag(tag)}
 
     def export_app_file(self, tag_ids):
         tags = [t for t in self._store.all() if t['id'] in set(tag_ids)]
@@ -316,6 +331,7 @@ def _public_tag(tag):
         'id': tag['id'],
         'name': tag['name'],
         'color': tag.get('color'),
+        'icon': tag.get('icon') or 'mappin',
         'hardware': tag['hardware'],
         'created': tag.get('created'),
         'flashed': tag.get('flashed'),
@@ -334,6 +350,11 @@ def _public_tag(tag):
             'pairDate': google_.get('pairDate'),
         },
     }
+
+
+def _icon(name):
+    """The icon name if it looks like one (the list itself lives in ui/icons.js), else None."""
+    return name if isinstance(name, str) and re.fullmatch(r'[a-z0-9.]{1,40}', name) else None
 
 
 def _slug(name):

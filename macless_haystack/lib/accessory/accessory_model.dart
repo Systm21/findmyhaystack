@@ -11,12 +11,19 @@ import 'package:logger/logger.dart';
 
 import '../findMy/models.dart';
 
+/// Days the location history is kept on the phone.
+const historyDays = 30;
+
+/// A stay at one place, as seen by one network.
 class Pair<T1, T2> {
   final LatLng location;
   final DateTime start;
   DateTime end;
 
-  Pair(this.location, this.start, this.end);
+  /// 'apple', 'google' or null (stored by an older version, unknown).
+  String? network;
+
+  Pair(this.location, this.start, this.end, [this.network]);
 
   Map<String, dynamic> toJson() {
     return {
@@ -24,6 +31,7 @@ class Pair<T1, T2> {
       'lon': location.longitude,
       'start': start.toIso8601String(),
       'end': end.toIso8601String(),
+      if (network != null) 'network': network,
     };
   }
 
@@ -32,8 +40,49 @@ class Pair<T1, T2> {
       LatLng(json['lat'], json['lon']),
       DateTime.parse(json['start'] as String),
       DateTime.parse(json['end'] as String),
+      json['network'],
     );
   }
+}
+
+/// A stay at one place as it is shown, seen by one or both networks.
+@immutable
+class HistoryEntry {
+  final LatLng location;
+  final DateTime start;
+  final DateTime end;
+  final Set<String> networks;
+
+  const HistoryEntry(this.location, this.start, this.end, this.networks);
+
+  @override
+  bool operator ==(Object other) =>
+      other is HistoryEntry &&
+      other.location == location &&
+      other.start == start &&
+      other.end == end;
+
+  @override
+  int get hashCode => Object.hash(location, start, end);
+}
+
+/// The last known position from one network.
+@immutable
+class NetworkFix {
+  final LatLng location;
+  final DateTime time;
+
+  const NetworkFix(this.location, this.time);
+
+  NetworkFix.fromJson(Map<String, dynamic> json)
+      : location = LatLng(json['lat'].toDouble(), json['lon'].toDouble()),
+        time = DateTime.fromMillisecondsSinceEpoch(json['time']);
+
+  Map<String, dynamic> toJson() => {
+        'lat': location.latitude,
+        'lon': location.longitude,
+        'time': time.millisecondsSinceEpoch,
+      };
 }
 
 const defaultIcon = Icons.push_pin;
@@ -61,6 +110,9 @@ class Accessory {
 
   /// Network that delivered the last known location ('apple' or 'google').
   String? lastNetwork;
+
+  /// Last known position per network ('apple', 'google').
+  Map<String, NetworkFix> networkFixes;
   List<String> additionalKeys;
 
   /// The display icon of the accessory.
@@ -111,8 +163,10 @@ class Accessory {
       required this.locationHistory,
       this.googleId,
       this.googleName,
-      this.lastNetwork})
-      : _icon = icon,
+      this.lastNetwork,
+      Map<String, NetworkFix>? networkFixes})
+      : networkFixes = networkFixes ?? {},
+        _icon = icon,
         _lastLocation = lastLocation,
         super() {
     _init();
@@ -141,7 +195,8 @@ class Accessory {
         lastBatteryStatus: lastBatteryStatus,
         googleId: googleId,
         googleName: googleName,
-        lastNetwork: lastNetwork);
+        lastNetwork: lastNetwork,
+        networkFixes: networkFixes);
   }
 
   /// If this accessory sends Apple Find My advertisements (has an Apple key).
@@ -149,6 +204,51 @@ class Accessory {
 
   /// If this accessory is linked to a tracker in Google Find Hub.
   bool get hasGoogle => googleId != null && googleId!.isNotEmpty;
+
+  /// If this accessory uses [network]; null stands for both together.
+  bool uses(String? network) => switch (network) {
+        'apple' => hasApple,
+        'google' => hasGoogle,
+        _ => true,
+      };
+
+  /// The last known position from [network], or the newest one if null.
+  NetworkFix? fixFor(String? network) {
+    if (!uses(network)) return null;
+    if (network != null && networkFixes.containsKey(network)) {
+      return networkFixes[network];
+    }
+    if (_lastLocation != null &&
+        datePublished != null &&
+        (network == null || network == lastNetwork)) {
+      return NetworkFix(_lastLocation!, datePublished!);
+    }
+    return null;
+  }
+
+  /// The address of [fixFor].
+  Future<Placemark?> placeFor(String? network) {
+    if (network == null) return place;
+    final location = fixFor(network)?.location;
+    if (location == null) return Future.value(null);
+    final known = _networkPlaces[network];
+    if (known != null && known.$1 == location) return known.$2;
+    final address = locationModel.getAddress(location);
+    _networkPlaces[network] = (location, address);
+    return address;
+  }
+
+  final Map<String, (LatLng, Future<Placemark?>)> _networkPlaces = {};
+
+  /// Keeps the position of [report] if it is the newest one of its network.
+  void updateFix(FindMyLocationReport report) {
+    final time = report.timestamp;
+    final known = networkFixes[report.network];
+    if (time != null && (known == null || time.isAfter(known.time))) {
+      networkFixes[report.network] =
+          NetworkFix(LatLng(report.latitude!, report.longitude!), time);
+    }
+  }
 
   /// Updates the properties of this accessor with the new values of the [newAccessory].
   void update(Accessory newAccessory) {
@@ -227,7 +327,12 @@ class Accessory {
             json['additionalKeys']?.cast<String>() ?? List.empty(),
         googleId = json['googleId'],
         googleName = json['googleName'],
-        lastNetwork = json['lastNetwork'] {
+        lastNetwork = json['lastNetwork'],
+        networkFixes = {
+          for (final e in ((json['networkFixes'] as Map?) ?? const {}).entries)
+            e.key as String:
+                NetworkFix.fromJson(Map<String, dynamic>.from(e.value))
+        } {
     _init();
   }
 
@@ -255,6 +360,7 @@ class Accessory {
         if (googleId != null) 'googleId': googleId,
         if (googleName != null) 'googleName': googleName,
         if (lastNetwork != null) 'lastNetwork': lastNetwork,
+        if (networkFixes.isNotEmpty) 'networkFixes': networkFixes,
         ...lastBatteryStatus != null
             ? {'lastBatteryStatus': lastBatteryStatus!.name}
             : {}
@@ -292,134 +398,110 @@ class Accessory {
         .toList();
   }
 
+  /// Adds a report to the history. The stays of both networks are kept apart,
+  /// so they can be shown separately; [historyFor] puts them together.
   void addLocationHistoryEntry(FindMyLocationReport report) {
-    var reportDate = report.timestamp!;
-    logger.d(
-        'Adding report with timestamp $reportDate and ${report.longitude} - ${report.latitude}');
+    final time = report.timestamp!;
+    final location = LatLng(report.latitude!, report.longitude!);
 
+    // The stay this report belongs to: the last one that began before it
     Pair? closest;
-    //Find the closest history report by time
-    for (int i = 0; i < locationHistory.length; i++) {
-      Pair currentPair = locationHistory[i];
-      //If it is between the first pair, we have the closest one and will finish
-      if (reportDate.isAtSameMomentAs(currentPair.start) ||
-          reportDate.isAtSameMomentAs(currentPair.end) ||
-          (reportDate.isAfter(locationHistory[0].start) &&
-              reportDate.isBefore(locationHistory[0].end))) {
-        closest = currentPair;
-        break;
-      }
-      //closest already set, but is earlier than current one
-      if (reportDate.isAtSameMomentAs(currentPair.start) ||
-          reportDate.isAtSameMomentAs(currentPair.end) ||
-          (closest != null &&
-              currentPair.start.isBefore(reportDate) &&
-              reportDate.isAfter(closest.start))) {
-        closest = currentPair;
-        continue;
-      }
-      if (reportDate.isAtSameMomentAs(currentPair.start) ||
-          (closest == null && currentPair.start.isBefore(reportDate))) {
-        closest = currentPair;
-        continue;
+    for (final entry in locationHistory) {
+      if (entry.network == report.network &&
+          !entry.start.isAfter(time) &&
+          (closest == null || entry.start.isAfter(closest.start))) {
+        closest = entry;
       }
     }
 
-    if (closest != null) {
-      logger.d(
-          'Found closest with ts ${closest.start} - ${closest.end} and ${closest.location.longitude} - ${closest.location.latitude}');
-      bool latIsClose =
-          (closest.location.latitude - report.latitude!).abs() <= 0.001;
-      bool lonIsClose =
-          (closest.location.longitude - report.longitude!).abs() <= 0.001;
-      if (latIsClose && lonIsClose) {
-        //similar
-        if (reportDate.isAfter(closest.end)) {
-          logger.d('Changing closest end date to $reportDate');
-          closest.end = reportDate;
-        } else {
-          logger.d('Date not changed, because is before current date.');
-        }
-      } else if (!reportDate.isAtSameMomentAs(closest.start) &&
-          !reportDate.isAtSameMomentAs(closest.end)) {
-        logger.d('Adding new one, because closest is too far away');
-        //not like before, so add new one
-        Pair<LatLng, DateTime> pair = Pair(
-            LatLng(report.latitude!, report.longitude!),
-            reportDate,
-            reportDate);
-        //add the new one
-        locationHistory.add(pair);
-        if (reportDate.isAfter(closest.start) &&
-            reportDate.isBefore(closest.end)) {
-          logger.d(
-              'Splitting closest, because new entry is in between with other location.');
-          //add the closest entry again with the end time only
-          locationHistory.add(Pair(
-              LatLng(closest.location.latitude, closest.location.longitude),
-              closest.end,
-              closest.end));
-          //change the existing closest entry end date to the former start date
-          closest.end = closest.start;
-        }
-      } else {
-        logger.w(
-            'New entry at $reportDate (Lon: ${report.location.longitude}, Lat: ${report.location.latitude}) will be skipped, because we have already an entry at other location. (Lon: ${closest.location.longitude}, Lat: ${closest.location.latitude})');
-      }
-    } else {
-      logger.d('Closest not found. Adding to list.');
-      //no report before
-      Pair<LatLng, DateTime> pair = Pair(
-          LatLng(report.latitude!, report.longitude!), reportDate, reportDate);
-      locationHistory.add(pair);
+    if (closest != null && _isClose(closest.location, location)) {
+      if (time.isAfter(closest.end)) closest.end = time;
+      return;
     }
+    if (closest != null &&
+        (time.isAtSameMomentAs(closest.start) || time.isAtSameMomentAs(closest.end))) {
+      logger.w('Skipping the report at $time, there is already one at another location.');
+      return;
+    }
+    locationHistory.add(Pair(location, time, time, report.network));
+    if (closest != null && time.isBefore(closest.end)) {
+      // In the middle of a stay somewhere else: split that stay
+      locationHistory.add(
+          Pair(closest.location, closest.end, closest.end, closest.network));
+      closest.end = closest.start;
+    }
+  }
+
+  /// About 100 m; such reports count as the same place.
+  static bool _isClose(LatLng a, LatLng b) =>
+      (a.latitude - b.latitude).abs() <= 0.001 &&
+      (a.longitude - b.longitude).abs() <= 0.001;
+
+  /// The history in chronological order, from one [network] ('apple' or
+  /// 'google') or, if null, put together from both.
+  List<HistoryEntry> historyFor(String? network) {
+    if (network != null) {
+      return [
+        for (final e in locationHistory)
+          if (e.network == network)
+            HistoryEntry(e.location, e.start, e.end, {network})
+      ]..sort((a, b) => a.start.compareTo(b.start));
+    }
+    // Begin and end of every stay in order; neighbours at the same place are
+    // one stay, no matter which network saw the tag there.
+    final events = [
+      for (final e in locationHistory) ...[
+        (time: e.start, entry: e),
+        if (e.end.isAfter(e.start)) (time: e.end, entry: e),
+      ]
+    ]..sort((a, b) => a.time.compareTo(b.time));
+    final merged = <HistoryEntry>[];
+    for (final (:time, :entry) in events) {
+      final networks = {if (entry.network != null) entry.network!};
+      if (merged.isNotEmpty && _isClose(merged.last.location, entry.location)) {
+        final last = merged.removeLast();
+        merged.add(HistoryEntry(
+            last.location, last.start, time, {...last.networks, ...networks}));
+      } else {
+        merged.add(HistoryEntry(entry.location, time, time, networks));
+      }
+    }
+    return merged;
   }
 
   void addLocationHistory(List<dynamic> historyList) {
+    // Entries from before both networks were kept apart have no network
+    final only = hasApple == hasGoogle ? null : (hasApple ? 'apple' : 'google');
     locationHistory = historyList.map((item) {
-      return Pair.fromJson(item);
+      return Pair.fromJson(item)..network ??= only;
     }).toList();
   }
 
-  DateTime latestHistoryEntry() {
-    if (locationHistory.isEmpty) {
-      return DateTime.fromMicrosecondsSinceEpoch(0);
-    }
-    return locationHistory.first.end;
+  /// Remembers that a report has been read. Returns false if it already was.
+  bool markAsRead(FindMyLocationReport report) {
+    final hash = report.hash;
+    if (hash == null || hash.length < 10) return true;
+    final short = hash.substring(hash.length - 10);
+    final key = report.network == 'google' ? '$_googleHash$short' : short;
+    if (hashesWithTS.containsKey(key)) return false;
+    final known = hashesWithTS.containsKey(short); // stored by older versions
+    hashesWithTS[key] = DateTime.now().millisecondsSinceEpoch;
+    return !known;
   }
 
-  void addDecryptedHash(String? hash) {
-    if (hash != null && hash.length >= 10) {
-      hashesWithTS[hash.substring(hash.length - 10)] =
-          DateTime.now().millisecondsSinceEpoch;
-    }
-  }
+  static const _googleHash = 'g:';
 
-  bool containsHash(String? hash) {
-    if (hash == null || hash.length < 10) {
-      return false;
-    }
-
-    return hashesWithTS.containsKey(hash.substring(hash.length - 10));
-  }
-
+  /// Forgets reports that cannot be delivered again: Apple keeps them for
+  /// 7 days, the endpoint keeps those of Google for 30.
   void removeOldHashes() {
+    final now = DateTime.now().millisecondsSinceEpoch;
     hashesWithTS.removeWhere((key, value) {
-      int sevenDaysAgo =
-          DateTime.now().millisecondsSinceEpoch - (7 * 24 * 60 * 60 * 1000);
-      return value < sevenDaysAgo;
+      final days = key.startsWith(_googleHash) ? historyDays + 1 : 8;
+      return now - value > days * Duration.millisecondsPerDay;
     });
   }
 
   void clearLocationHistory() {
     locationHistory.clear();
-  }
-
-  List<Pair<dynamic, dynamic>> getSortedLocationHistory() {
-    locationHistory.sort((a, b) {
-      return a.start.compareTo(b.start);
-    });
-
-    return locationHistory;
   }
 }
