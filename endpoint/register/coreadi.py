@@ -79,7 +79,7 @@ def _run(script, *args, capture=False, env=None, timeout=None):
         raise CoreAdiError(f'{script} did not finish within {timeout} s') from None
     except subprocess.CalledProcessError as e:
         lines = (e.stderr or '').strip().splitlines()
-        raise CoreAdiError(f'{script} failed' + (f': {lines[-1]}' if lines else f' (exit code {e.returncode})')) from None
+        raise CoreAdiError(f'{script} failed' + (f': {lines[-1]}' if lines else ', see the messages above')) from None
 
 
 # ---------------------------------------------------------------------- library

@@ -114,7 +114,7 @@ def test_failed_login_keeps_the_old_one(data, program, token):
     with pytest.raises(coreadi.CoreAdiError):
         coreadi.login('a', 'b', sms=False)
     program.answers['auth_probe.py'] = lambda args, env: subprocess.CalledProcessError(1, 'x')
-    with pytest.raises(coreadi.CoreAdiError, match='exit code 1'):
+    with pytest.raises(coreadi.CoreAdiError, match='see the messages above'):
         coreadi.login('a', 'b', sms=False)
     assert json.loads((data / 'auth_adi.json').read_text())['dsid'] == 'old'
 
