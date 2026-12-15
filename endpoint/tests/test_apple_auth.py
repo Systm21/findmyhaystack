@@ -68,7 +68,7 @@ def test_configured_method_without_login_is_not_replaced_by_the_other(data, monk
 
 def _login_answers(program, data, token='secret-token'):
     def provision(args, env):
-        (data / 'macos-adi' / 'identity.json').write_text('{}')
+        (data / 'macos-adi' / 'identity.json').write_text('{"client_info": "<macOS;13.1>", "serial": "C02"}')
 
     def probe(args, env):
         with open(args[args.index('--save-session') + 1], 'w') as f:
@@ -88,6 +88,8 @@ def test_login_stores_the_token_and_hides_the_password(data, program):
     assert json.loads((data / 'auth_adi.json').read_text()) == {'dsid': '42', 'searchPartyToken': 'secret-token'}
     assert (data / 'auth.json').read_text() == before
     assert not (data / 'macos-adi-session.json').exists()
+    # Apple refuses the client info os-findmy-e stores by default
+    assert json.loads((data / 'macos-adi' / 'identity.json').read_text()) == {'client_info': coreadi.CLIENT_INFO, 'serial': 'C02'}
     script, args, env = program.calls[-1]
     assert script == 'auth_probe.py' and args[args.index('--sms') + 1] == '0'
     assert env['APPLE_PASSWORD'] == 'pässword' and env['COREADI_PATH'] == str(data / 'CoreADI.x86_64')
@@ -154,6 +156,8 @@ def _fetch(monkeypatch, statuses):
 @pytest.mark.parametrize('outcome, requests_sent', [('revived', 2), ('accepted', 1), ('refused', 1)])
 def test_refused_request_is_repeated_only_after_a_helpful_resync(data, program, monkeypatch, outcome, requests_sent):
     write(data / 'auth_adi.json', '7')
+    (data / 'macos-adi').mkdir()
+    (data / 'macos-adi' / 'identity.json').write_text('{}')
     program.answers['mac_anisette.py'] = lambda args, env: json.dumps(HEADERS)
     program.answers['resync.py'] = lambda args, env: '{"stage": "round"}\n' + json.dumps({'summary': [outcome]}) + '\n'
     sent = _fetch(monkeypatch, [401, 200])

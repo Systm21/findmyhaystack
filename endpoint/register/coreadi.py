@@ -34,7 +34,8 @@ LIBRARY_IN_INSTALLER = ('coreadi-pkg/rootfs/System/Library/PrivateFrameworks/Cor
 DOWNLOAD_MB = 292
 NEEDED_DISK_BYTES = 1_000_000_000
 
-# The Mac the emulated library describes itself as; all values belong to the same macOS release
+# The Mac the emulated library describes itself as; all values belong to the same macOS release.
+# It must say 'Mac OS X': Apple answers 'macOS', the default of os-findmy-e, with HTTP 503 (December 2026).
 USER_AGENT = 'akd/1.0 CFNetwork/1404.0.5 Darwin/22.3.0'
 CLIENT_INFO = '<MacBookPro13,2> <Mac OS X;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>'
 
@@ -104,6 +105,16 @@ def _write(path, data):
     os.replace(tmp, path)
 
 
+def _set_client_info():
+    """os-findmy-e stores its own default in the identity; resync.py would be refused with it."""
+    path = os.path.join(state_path(), 'identity.json')
+    with open(path) as f:
+        identity = json.load(f)
+    if identity.get('client_info') != CLIENT_INFO:
+        identity['client_info'] = CLIENT_INFO
+        _write(path, json.dumps(identity, indent=2).encode())
+
+
 # ---------------------------------------------------------------------- login
 
 def login(username, password, sms):
@@ -120,6 +131,7 @@ def login(username, password, sms):
         logger.info('Registering the emulated Mac with Apple')
         os.makedirs(state, mode=0o700, exist_ok=True)
         _run('machoadi/mac_anisette.py', 'provision', '--state', state, capture=True, timeout=300)
+    _set_client_info()
     try:
         # Name and password go through the environment of this one process, never its arguments
         _run('machoadi/auth_probe.py', '--macadi', state, '--state-dir', state + '-auth', '--auto-resync',
@@ -163,10 +175,11 @@ def resync():
             return False
         _last_resync = time.time()
         try:
+            _set_client_info()
             result = _run('machoadi/resync.py', '--state', state_path(), '--rounds', '1', '--max-requests', '6',
                           capture=True, timeout=300)
             outcome = json.loads(result.stdout.strip().splitlines()[-1])['summary'][0]
-        except (CoreAdiError, ValueError, KeyError, IndexError) as e:
+        except (CoreAdiError, OSError, ValueError, KeyError, IndexError) as e:
             logger.error(f'Could not synchronize the emulated Mac with Apple: {e}')
             return False
         _headers = None
