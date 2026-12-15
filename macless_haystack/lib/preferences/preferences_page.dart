@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../google/google_find_hub.dart';
+import '../left_behind/left_behind.dart';
+import '../left_behind/left_behind_page.dart';
 import '../location/location_model.dart';
 import '../map/map.dart';
 import '../theme/app_theme.dart';
@@ -215,6 +217,19 @@ class _PreferencesPageState extends State<PreferencesPage> {
               ),
             ],
           ),
+          if (context.watch<LeftBehind>().supported)
+            GroupedSection(
+              header: 'Notifications',
+              children: [
+                ListTile(
+                  title: const Text('Left behind'),
+                  subtitle: const Text('When you move away from a tag'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                      context, MaterialPageRoute(builder: (_) => const LeftBehindPage())),
+                ),
+              ],
+            ),
           GroupedSection(
             header: 'Appearance',
             footer: 'The map can be switched on its own with the sun and moon button.',

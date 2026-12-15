@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_settings_screens/flutter_settings_screens.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:macless_haystack/accessory/accessory_model.dart';
 import 'package:macless_haystack/accessory/accessory_registry.dart';
 import 'package:macless_haystack/dashboard/dashboard.dart';
+import 'package:macless_haystack/left_behind/left_behind.dart';
 import 'package:macless_haystack/location/location_model.dart';
 import 'package:macless_haystack/preferences/user_preferences_model.dart';
 import 'package:macless_haystack/theme/app_theme.dart';
@@ -56,6 +58,7 @@ void main() {
         ChangeNotifierProvider.value(value: registry),
         ChangeNotifierProvider.value(value: preferences),
         ChangeNotifierProvider(create: (_) => LocationModel()),
+        ChangeNotifierProvider(create: (_) => LeftBehind(registry)),
       ],
       child: MaterialApp(
         theme: AppTheme.light(),
@@ -177,6 +180,19 @@ void main() {
     await settle(tester);
     expect(find.text('Tag 1'), findsOneWidget);
     expect(top(tester), closeTo(opened, 1));
+  });
+
+  testWidgets('a tag added on another page is visible afterwards', (tester) async {
+    await open(tester, [_tag(0, google: false)]);
+    Navigator.push(tester.element(find.byType(Dashboard)),
+        MaterialPageRoute(builder: (_) => const Scaffold(body: Text('Add'))));
+    await settle(tester);
+    Navigator.pop(tester.element(find.text('Add')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    registry.addAccessory(Accessory.fromJson(_tag(1, apple: false)));
+    await settle(tester);
+    expect(below(tester, find.text('Tag 1')), greaterThan(28));
   });
 
   testWidgets('a long list scrolls to its end', (tester) async {

@@ -160,6 +160,21 @@ class GoogleFindHub {
     return GoogleRegistration(json['id'], json['name'], json['eid']);
   }
 
+  /// What the given trackers send by Bluetooth: {id: {'rolling', 'validUntil', 'eids'}}.
+  /// Bought trackers are missing in the answer, the endpoint cannot compute theirs.
+  static Future<Map<String, Map<String, dynamic>>> advertisedIds(List<String> ids) async {
+    try {
+      final json = await _request('POST', '/google/eids', body: {'ids': ids});
+      return {
+        for (final e in (json['tags'] as Map).entries)
+          e.key as String: Map<String, dynamic>.from(e.value)
+      };
+    } on EndpointException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      throw EndpointException('Update your endpoint to v0.5.0 or newer to recognize Google tags nearby.', 404);
+    }
+  }
+
   /// Fetches the stored and freshly located reports for the given trackers.
   static Future<Map<String, List<FindMyLocationReport>>> reports(
       Iterable<String> ids, int days) async {

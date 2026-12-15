@@ -237,3 +237,20 @@ used. The two files will be linked like that (Check out the folder and file-name
 sudo ln -s <path_to_private_key> /var/lib/docker/volumes/fmh_data/_data/privkey.pem 
 sudo ln -s <path_to_public_key> /var/lib/docker/volumes/fmh_data/_data/certificate.pem
 ```
+
+#### Why am I not notified when I leave a tag behind?
+
+The notification is experimental. Open the tag → **Edit**: under *Notify when left behind* the app shows when the phone last
+heard the tag. Keep the tag next to the phone for a minute and check these points:
+
+- **The tag is never noticed.** ESP32 tags wake up only once a minute for a moment, which the phone almost always misses; use
+  nRF51/nRF52. Bought Google trackers cannot be recognized either, only DIY tags. Google tags need endpoint v0.5.0 or newer.
+- **The notification comes late or not at all.** The tag has to be with you for about five minutes or 120 m first, and you have
+  to be more than 120 m away from it. There is no notification at the places in *Places and permissions*, or while
+  Bluetooth or location is off.
+- **It stops after a while.** Some manufacturers stop apps in the background. Take the app out of the battery optimization, and
+  allow *Location all the time* so that the app goes on by itself after a restart of the phone.
+- **Tags with rolling Google IDs.** The phone knows their IDs for 30 days. Open the app now and then so it can fetch new ones;
+  the permanent notification tells you when that is due.
+
+The phone listens and compares by itself. Neither your position nor the tags it hears are sent anywhere.

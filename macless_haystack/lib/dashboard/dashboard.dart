@@ -20,6 +20,7 @@ import '../accessory/accessory_model.dart';
 import '../accessory/accessory_registry.dart';
 import '../history/accessory_history.dart';
 import '../item_management/new_item_action.dart';
+import '../left_behind/left_behind.dart';
 import '../location/location_model.dart';
 import '../map/map.dart';
 import '../map/map_flight.dart';
@@ -61,7 +62,13 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
 
   /// The sheet is on its way to another position and may pass any height.
   bool _sheetMoving = false;
+
+  /// Where the sheet rests or moves to. Not measured, as its size lags behind
+  /// when the positions change.
   bool _sheetToMin = false;
+
+  /// Counts [_moveSheet], so a tap wins over the release of the same finger.
+  int _sheetMoves = 0;
 
   /// A tag was selected, its panel opens as soon as its height is known.
   bool _openPanel = false;
@@ -132,7 +139,6 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
   void _updateDetents(VoidCallback change) {
     if (!mounted) return;
     final before = _detents;
-    final size = _sheet.isAttached ? _sheet.size : before.max;
     setState(change);
     if (_detents == before || _openPanel) return;
     if (_sheetMoving) {
@@ -140,17 +146,17 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
       return;
     }
     if (_sheetPointers > 0) return; // it snaps when the finger lets go
-    final atMin = (size - before.min).abs() < (size - before.max).abs();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_sheet.isAttached) return;
-      final target = atMin ? _detents.min : _detents.max;
-      if ((_sheet.size - target).abs() > 0.002) _moveSheet(toMin: atMin);
+      final target = _sheetToMin ? _detents.min : _detents.max;
+      if ((_sheet.size - target).abs() > 0.002) _moveSheet(toMin: _sheetToMin);
     });
   }
 
   /// Springs to a position, from wherever the sheet is and with the speed of a
   /// movement that this one replaces.
   void _moveSheet({bool toMin = false}) {
+    _sheetMoves++;
     final speed = _sheetSpring.isAnimating ? _sheetSpring.velocity : 0.0;
     setState(() {
       _sheetMoving = true;
@@ -204,7 +210,10 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
         ? -(_sheetVelocity?.getVelocity().pixelsPerSecond.dy ?? 0)
         : 0.0;
     // After the sheet has handled the end of the gesture itself
-    scheduleMicrotask(() => _releaseSheet(velocity));
+    final moves = _sheetMoves;
+    scheduleMicrotask(() {
+      if (moves == _sheetMoves) _releaseSheet(velocity);
+    });
   }
 
   /// Goes on at the speed of the finger ([velocity], pixels per second upwards)
@@ -214,6 +223,7 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
     final (:min, :max) = _detents;
     final size = _sheet.size;
     if ((size - min).abs() < 0.001 || (size - max).abs() < 0.001) {
+      _sheetToMin = (size - min).abs() < (size - max).abs();
       _endSheetMove();
       return;
     }
@@ -237,10 +247,7 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
   /// limited so that some map is left to fit the tags into.
   double get _sheetPixels {
     final detents = _detents;
-    final atMin = _sheetMoving
-        ? _sheetToMin
-        : _sheet.isAttached && _sheet.size < (detents.min + detents.max) / 2;
-    final extent = atMin ? detents.min : detents.max;
+    final extent = _sheetToMin ? detents.min : detents.max;
     final height = MediaQuery.sizeOf(context).height;
     return min(height * min(extent, 0.7), max(0, height - 240));
   }
@@ -281,6 +288,20 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
       _openPanel = true;
       _sheetMoving = true;
     });
+  }
+
+  void _openNotifiedTag() {
+    if (!mounted) return;
+    final watch = context.read<LeftBehind>();
+    final tag = context
+        .read<AccessoryRegistry>()
+        .accessories
+        .where((a) => a.id == watch.openedTag)
+        .firstOrNull;
+    watch.openedTag = null;
+    if (tag == null) return;
+    Navigator.popUntil(context, (route) => route.isFirst);
+    _select(tag);
   }
 
   void _onPanelSize(Accessory accessory, double compact, double full) {
@@ -410,6 +431,10 @@ class _DashboardState extends State<Dashboard> with TickerProviderStateMixin {
     final exists = context.select<AccessoryRegistry, bool>(
         (r) => _selected == null || r.accessories.contains(_selected));
     if (!exists) WidgetsBinding.instance.addPostFrameCallback((_) => _deselect());
+    // A tap on a notification leads to its tag
+    if (context.select<LeftBehind, String?>((w) => w.openedTag) != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openNotifiedTag());
+    }
 
     final detents = _detents;
     return AnnotatedRegion<SystemUiOverlayStyle>(

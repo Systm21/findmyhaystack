@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../deployment/tag_keys_page.dart';
 import '../google/google_link_page.dart';
 import '../item_management/item_export.dart';
+import '../left_behind/left_behind_section.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import 'accessory_appearance.dart';
@@ -110,6 +111,10 @@ class _AccessoryDetailState extends State<AccessoryDetail> {
               },
             ),
           ]),
+          LeftBehindSection(
+            accessory: widget.accessory,
+            onChanged: (on) => setState(() => edited.notifyLeftBehind = on),
+          ),
           AccessoryAppearanceEditor(accessory: edited, onChanged: _apply),
           GroupedSection(
             header: 'Networks',

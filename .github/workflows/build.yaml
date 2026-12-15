@@ -74,6 +74,9 @@ jobs:
         run: |
           flutter build apk --release --build-name=${{ env.VERSION }} --build-number=${{ github.run_number }}
           mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/findmyhaystack.apk
+      - name: Android unit tests
+        working-directory: ./macless_haystack/android
+        run: ./gradlew :app:testDebugUnitTest
       - uses: actions/upload-artifact@v7
         with:
           name: android-application

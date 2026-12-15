@@ -39,6 +39,8 @@ ROLLING_MODEL_NAME = 'DIY tag (rolling EID)'
 # change) is still recognized. Static tags use the 3 hours of GoogleFindMyTools.
 _STATIC_LOOKBACK_SECONDS = 3 * 60 * 60
 _ROLLING_LOOKBACK_SECONDS = 24 * 60 * 60
+# The app recognizes rolling tags nearby by their upcoming EIDs; it gets them for this long
+ADVERTISED_EIDS_MAX_DAYS = 30
 # Report decryption of rolling tags tries the EID windows around the report time
 _ROLLING_WINDOWS_BEHIND = 100  # ~28 hours of clock lag
 _ROLLING_WINDOWS_AHEAD = 4
@@ -179,6 +181,41 @@ class GoogleFindMyService:
         self._device_cache = (time.time(), devices)
         self._refresh_custom_trackers(device_list, devices)
         return devices
+
+    def advertised_eids(self, canonic_ids, days=ADVERTISED_EIDS_MAX_DAYS):
+        """
+        The full EIDs the given tags send by Bluetooth, so the app can tell whether a tag is near the
+        phone. Only for custom trackers: commercial ones count from a clock that is not known here.
+
+        Returns {canonic id: {'rolling', 'validUntil' (unix time, None if static), 'eids' (hex)}}.
+        """
+        self._require_configured()
+        from FMDNCrypto.eid_generator import ROTATION_PERIOD, generate_eid
+        from NovaApi.ExecuteAction.LocateTracker.decrypt_locations import is_mcu_tracker, retrieve_identity_key
+        from NovaApi.ListDevices.nbe_list_devices import request_device_list
+        from ProtoDecoders.decoder import parse_device_list_protobuf
+
+        wanted = set(canonic_ids)
+        now = int(time.time())
+        end = now + max(1, min(ADVERTISED_EIDS_MAX_DAYS, int(days))) * 86400
+        result = {}
+        for device in parse_device_list_protobuf(request_device_list()).deviceMetadata:
+            registration = device.information.deviceRegistration
+            ids = {c.id for c in device.identifierInformation.canonicIds.canonicId} & wanted
+            if not ids or not is_mcu_tracker(registration):
+                continue
+            eik = retrieve_identity_key(registration)
+            canonic_id = ids.pop()
+            if not self._is_rolling(registration, canonic_id):
+                result[canonic_id] = {'rolling': False, 'validUntil': None, 'eids': [generate_eid(eik, 0).hex()]}
+                continue
+            # The clock of the tag may lag behind after a battery change
+            start = max(0, now - _ROLLING_LOOKBACK_SECONDS - registration.pairDate)
+            start -= start % ROTATION_PERIOD
+            eids = [generate_eid(eik, offset).hex()
+                    for offset in range(start, end - registration.pairDate, ROTATION_PERIOD)]
+            result[canonic_id] = {'rolling': True, 'validUntil': end, 'eids': eids}
+        return result
 
     def _refresh_custom_trackers(self, device_list, devices, force=False):
         """Google must know the EIDs of custom trackers in advance (max. 4 days)."""

@@ -124,6 +124,9 @@ class Accessory {
   /// If the accessory is active.
   bool isActive;
 
+  /// Notify when the phone moves away from this tag.
+  bool notifyLeftBehind;
+
   /// The timestamp of the last known location
   /// (null if no location known).
   DateTime? datePublished;
@@ -154,6 +157,7 @@ class Accessory {
       required this.hashedPublicKey,
       required this.datePublished,
       this.isActive = true,
+      this.notifyLeftBehind = false,
       LatLng? lastLocation,
       String icon = 'mappin',
       this.color = Colors.grey,
@@ -188,6 +192,7 @@ class Accessory {
         color: color,
         icon: _icon,
         isActive: isActive,
+        notifyLeftBehind: notifyLeftBehind,
         lastLocation: lastLocation,
         hashesWithTS: hashesWithTS,
         additionalKeys: additionalKeys,
@@ -258,6 +263,7 @@ class Accessory {
     color = newAccessory.color;
     _icon = newAccessory._icon;
     isActive = newAccessory.isActive;
+    notifyLeftBehind = newAccessory.notifyLeftBehind;
     hashesWithTS = newAccessory.hashesWithTS;
     locationHistory = newAccessory.locationHistory;
     additionalKeys = newAccessory.additionalKeys;
@@ -315,6 +321,7 @@ class Accessory {
             : null,
         /*isDeployed is only for migration an can be removed in the future*/
         isActive = json['isDeployed'] ?? json['isActive'],
+        notifyLeftBehind = json['notifyLeftBehind'] ?? false,
         _icon = json['icon'],
         color = Color(int.parse(json['color'].substring(0, 8), radix: 16)),
         lastBatteryStatus = json['lastBatteryStatus'] != null
@@ -353,6 +360,7 @@ class Accessory {
         'latitude': _lastLocation?.latitude,
         'longitude': _lastLocation?.longitude,
         'isActive': isActive,
+        if (notifyLeftBehind) 'notifyLeftBehind': true,
         'icon': _icon,
         'color': color.value.toRadixString(16).padLeft(8, '0'),
         'hashesWithTS': jsonEncode(hashesWithTS),

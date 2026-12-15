@@ -19,6 +19,7 @@ FindMyHaystack is a fork of [Macless Haystack](https://github.com/dchristl/macle
   Google, flashes it with an ST-Link or over USB and writes the import file for the app – no command line needed.
 - **Rolling keys** (optional): the tag switches between several Apple keys and computes a new Google ID every 1024 seconds,
   like a commercial Find Hub tracker.
+- **Left-behind notifications** (experimental, Android): the app tells you when you move away from a tag.
 - You can also use only one of the two networks, link existing Google trackers, or keep using plain OpenHaystack tags.
 
 <p>
@@ -160,6 +161,9 @@ Other ways to add tags:
 - **Battery.** With both networks the nRF firmware switches network every 10 seconds and advertises every 2 seconds
   instead of every 5 seconds, so expect a shorter battery life than with one network. The ESP32 firmware switches
   network on every wake-up and keeps its power profile.
+- **Left-behind notifications (experimental).** Open a tag → **Edit → Notify when left behind**. The Android app then listens for
+  the tag by Bluetooth in the background and notifies you two to four minutes after you move away from it. This works for nRF
+  tags in both networks, see the [FAQ](FAQ.md#why-am-i-not-notified-when-i-leave-a-tag-behind).
 - The Android app is a separate app (`de.supaeasy.findmyhaystack`) and can be installed next to Macless Haystack.
 
 ## FAQ

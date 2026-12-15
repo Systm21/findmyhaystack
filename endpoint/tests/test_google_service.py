@@ -149,6 +149,39 @@ def test_precomputed_eids_start_before_pairing():
         assert eids[-1][0] >= pair + 60 + 4 * 1024 - 1024
 
 
+def test_advertised_eids_for_the_app(service, monkeypatch):
+    from FMDNCrypto.eid_generator import generate_eid
+    from ProtoDecoders import DeviceUpdate_pb2
+    from SpotApi.CreateBleDevice.config import mcu_fast_pair_model_id
+    import NovaApi.ListDevices.nbe_list_devices as nbe
+    now = int(time.time())
+    devices = DeviceUpdate_pb2.DevicesList()
+    for canonic_id, model, fast_pair, pair_date in [
+            ('static', 'DIY tag', mcu_fast_pair_model_id, now - 9_000_000),
+            ('rolling', google_service.ROLLING_MODEL_NAME, mcu_fast_pair_model_id, now - 600_000),
+            ('new', google_service.ROLLING_MODEL_NAME, mcu_fast_pair_model_id, now - 60),
+            ('bought', 'Pebblebee', 'abcdef', now - 600_000),
+            ('other', 'DIY tag', mcu_fast_pair_model_id, now - 600_000)]:
+        device = devices.deviceMetadata.add()
+        device.identifierInformation.canonicIds.canonicId.add().id = canonic_id
+        registration = device.information.deviceRegistration
+        registration.model, registration.fastPairModelId, registration.pairDate = model, fast_pair, pair_date
+    monkeypatch.setattr(service, '_require_configured', lambda: None)
+    monkeypatch.setattr(nbe, 'request_device_list', lambda: devices.SerializeToString().hex())
+
+    tags = service.advertised_eids(['static', 'rolling', 'new', 'bought', 'unknown'], days=2)
+
+    eik = service.test_eik
+    assert set(tags) == {'static', 'rolling', 'new'}
+    assert tags['static'] == {'rolling': False, 'validUntil': None, 'eids': [generate_eid(eik, 0).hex()]}
+    rolling = tags['rolling']
+    assert rolling['rolling'] and abs(rolling['validUntil'] - now - 2 * 86400) < 5
+    for seconds in (-86400, 0, 2 * 86400 - 10):  # lagging clock, now, last moment
+        assert generate_eid(eik, 600_000 + seconds).hex() in rolling['eids']
+    assert len(rolling['eids']) == len(set(rolling['eids'])) and len(rolling['eids']) < 260
+    assert tags['new']['eids'][0] == generate_eid(eik, 0).hex()
+
+
 def _rolling_update(eik, pair_date, report_time, tag_offset):
     from FMDNCrypto.eid_generator import generate_eid
     from FMDNCrypto.foreign_tracker_cryptor import encrypt

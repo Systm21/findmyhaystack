@@ -89,6 +89,11 @@ class ServerHandler(BaseHTTPRequestHandler):
                 ids = [str(i) for i in body.get('ids', [])]
                 results, errors = google.get_reports(ids, int(body.get('days', 7)), bool(body.get('refresh', True)))
                 self.sendJson(200, {'results': results, 'errors': errors})
+            elif method == 'POST' and path == '/google/eids':
+                body = self.readJsonBody()
+                ids = [str(i) for i in body.get('ids', [])]
+                days = int(body.get('days', google_service.ADVERTISED_EIDS_MAX_DAYS))
+                self.sendJson(200, {'tags': google.advertised_eids(ids, days)})
             elif method == 'POST' and path == '/google/register':
                 body = self.readJsonBody()
                 self.sendJson(200, google.register_custom_tracker(body.get('name'), bool(body.get('rolling', False))))

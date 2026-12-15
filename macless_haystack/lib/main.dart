@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:macless_haystack/dashboard/dashboard.dart';
 import 'package:provider/provider.dart';
 import 'package:macless_haystack/accessory/accessory_registry.dart';
+import 'package:macless_haystack/left_behind/left_behind.dart';
 import 'package:macless_haystack/location/location_model.dart';
 import 'package:macless_haystack/preferences/user_preferences_model.dart';
 import 'package:macless_haystack/splashscreen.dart';
@@ -25,6 +26,8 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (ctx) => AccessoryRegistry()),
         ChangeNotifierProvider(create: (ctx) => UserPreferences()),
         ChangeNotifierProvider(create: (ctx) => LocationModel()),
+        ChangeNotifierProvider(
+            lazy: false, create: (ctx) => LeftBehind(ctx.read<AccessoryRegistry>())),
       ],
       child: Consumer<UserPreferences>(
         builder: (context, preferences, home) => MaterialApp(
