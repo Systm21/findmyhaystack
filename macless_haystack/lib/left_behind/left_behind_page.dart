@@ -28,7 +28,11 @@ class LeftBehindPage extends StatelessWidget {
     final watch = context.watch<LeftBehind>();
     final state = watch.state;
     final watched =
-        context.watch<AccessoryRegistry>().accessories.where((a) => a.notifyLeftBehind).toList();
+        context
+            .watch<AccessoryRegistry>()
+            .accessories
+            .where((a) => a.notifyLeftBehind || a.shareNearby)
+            .toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Left behind')),
       body: ListView(

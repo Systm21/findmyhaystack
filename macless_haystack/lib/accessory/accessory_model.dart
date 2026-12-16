@@ -127,6 +127,9 @@ class Accessory {
   /// Notify when the phone moves away from this tag.
   bool notifyLeftBehind;
 
+  /// Tell other apps on the phone when this tag is near or gone.
+  bool shareNearby;
+
   /// The timestamp of the last known location
   /// (null if no location known).
   DateTime? datePublished;
@@ -158,6 +161,7 @@ class Accessory {
       required this.datePublished,
       this.isActive = true,
       this.notifyLeftBehind = false,
+      this.shareNearby = false,
       LatLng? lastLocation,
       String icon = 'mappin',
       this.color = Colors.grey,
@@ -193,6 +197,7 @@ class Accessory {
         icon: _icon,
         isActive: isActive,
         notifyLeftBehind: notifyLeftBehind,
+        shareNearby: shareNearby,
         lastLocation: lastLocation,
         hashesWithTS: hashesWithTS,
         additionalKeys: additionalKeys,
@@ -264,6 +269,7 @@ class Accessory {
     _icon = newAccessory._icon;
     isActive = newAccessory.isActive;
     notifyLeftBehind = newAccessory.notifyLeftBehind;
+    shareNearby = newAccessory.shareNearby;
     hashesWithTS = newAccessory.hashesWithTS;
     locationHistory = newAccessory.locationHistory;
     additionalKeys = newAccessory.additionalKeys;
@@ -322,6 +328,7 @@ class Accessory {
         /*isDeployed is only for migration an can be removed in the future*/
         isActive = json['isDeployed'] ?? json['isActive'],
         notifyLeftBehind = json['notifyLeftBehind'] ?? false,
+        shareNearby = json['shareNearby'] ?? false,
         _icon = json['icon'],
         color = Color(int.parse(json['color'].substring(0, 8), radix: 16)),
         lastBatteryStatus = json['lastBatteryStatus'] != null
@@ -361,6 +368,7 @@ class Accessory {
         'longitude': _lastLocation?.longitude,
         'isActive': isActive,
         if (notifyLeftBehind) 'notifyLeftBehind': true,
+        if (shareNearby) 'shareNearby': true,
         'icon': _icon,
         'color': color.value.toRadixString(16).padLeft(8, '0'),
         'hashesWithTS': jsonEncode(hashesWithTS),

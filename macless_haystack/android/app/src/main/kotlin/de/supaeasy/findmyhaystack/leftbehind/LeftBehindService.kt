@@ -21,12 +21,16 @@ import androidx.core.content.ContextCompat
 import de.supaeasy.findmyhaystack.leftbehind.LeftBehindDetector.Mode
 import java.util.concurrent.ConcurrentHashMap
 
-/** Listens for the watched tags in the background and tells the user when one stays behind. */
+/**
+ * Listens for the watched tags in the background. Tells the user when one stays behind, and other
+ * apps when one is near or gone.
+ */
 class LeftBehindService : Service() {
     // Everything below happens on this thread, except for the callbacks of Service
     private val thread = HandlerThread("left-behind").apply { start() }
     private val handler = Handler(thread.looper)
     private val detector = LeftBehindDetector()
+    private val nearby = NearbyTracker()
     private var config = WatchConfig()
     private var shownStatus: Pair<Int, String?>? = null
     private var blind = false
@@ -79,11 +83,13 @@ class LeftBehindService : Service() {
         }
         isRunning = true
         handler.post {
+            // Still with the old names
+            tellApps(nearby.follow(config.tags.filter { it.share }.mapTo(HashSet()) { it.id }, SystemClock.elapsedRealtime()))
             this.config = config
             shownStatus = null
             scanner.matcher = TagMatcher(config.tags)
             detector.places = config.places
-            detector.retain(config.tags.mapTo(HashSet()) { it.id })
+            detector.retain(config.tags.filter { it.alert }.mapTo(HashSet()) { it.id })
             handler.removeCallbacks(ticker)
             ticker.run()
         }
@@ -103,7 +109,7 @@ class LeftBehindService : Service() {
             }
             try {
                 ServiceCompat.startForeground(this, WatchNotifications.STATUS_ID,
-                    notifications.status(config.tags.size, if (withLocation) null else NEEDS_APP), types)
+                    notifications.status(config.tags, if (withLocation) null else NEEDS_APP), types)
                 needsApp = !withLocation
                 return true
             } catch (e: RuntimeException) {
@@ -118,6 +124,7 @@ class LeftBehindService : Service() {
         unregisterReceiver(systemChanges)
         handler.removeCallbacksAndMessages(null)
         handler.post {
+            tellApps(nearby.reset())
             scanner.stop()
             position.stop()
             if (wakeLock.isHeld) wakeLock.release()
@@ -127,7 +134,9 @@ class LeftBehindService : Service() {
     }
 
     private fun onTag(tagId: String) {
-        detector.onSeen(tagId, SystemClock.elapsedRealtime())
+        val now = SystemClock.elapsedRealtime()
+        if (config.tags.any { it.id == tagId && it.alert }) detector.onSeen(tagId, now)
+        nearby.onSeen(tagId, now)?.let { tellApps(listOf(it)) }
         lastSeen[tagId] = System.currentTimeMillis()
         check()
     }
@@ -138,6 +147,7 @@ class LeftBehindService : Service() {
         if (needsApp || !scanner.isBluetoothOn || !position.isOn) {
             // Nothing is known about the tags now, so start afresh later
             if (!blind) detector.reset()
+            tellApps(nearby.reset())
             blind = true
             scanner.stop()
             position.stop()
@@ -147,6 +157,7 @@ class LeftBehindService : Service() {
         blind = false
 
         val now = SystemClock.elapsedRealtime()
+        tellApps(nearby.update(now))
         val outcome = detector.update(now)
         outcome.foundAgain.forEach(notifications::cancelLeftBehind)
         for (alert in outcome.alerts) {
@@ -154,13 +165,23 @@ class LeftBehindService : Service() {
             Log.i(TAG, "A tag was left behind")
             notifications.showLeftBehind(tag, alert.place, System.currentTimeMillis() - (now - alert.lastSeen))
         }
-        position.follow(closely = outcome.mode != Mode.CALM)
+        // Other apps only want to know whether the tag is near, not where
+        if (config.tags.any { it.alert }) position.follow(closely = outcome.mode != Mode.CALM) else position.stop()
         if (outcome.mode == Mode.CONFIRM) {
             scanner.ensure(ScanSettings.SCAN_MODE_LOW_LATENCY)
             wakeLock.acquire(WAKE_MS)
         } else {
             scanner.ensure(ScanSettings.SCAN_MODE_LOW_POWER)
             if (wakeLock.isHeld) wakeLock.release()
+        }
+    }
+
+    /** For automation apps such as MacroDroid or Tasker. Any app can receive this, so it only carries the name. */
+    private fun tellApps(events: List<NearbyTracker.Event>) {
+        for (event in events) {
+            val tag = config.tags.firstOrNull { it.id == event.tagId } ?: continue
+            Log.i(TAG, if (event.near) "A shared tag is near" else "A shared tag is gone")
+            sendBroadcast(Intent(if (event.near) ACTION_TAG_NEARBY else ACTION_TAG_GONE).putExtra(EXTRA_NAME, tag.name))
         }
     }
 
@@ -177,7 +198,7 @@ class LeftBehindService : Service() {
         val status = config.tags.size to problem
         if (status == shownStatus) return
         shownStatus = status
-        notifications.updateStatus(status.first, status.second)
+        notifications.updateStatus(config.tags, status.second)
     }
 
     /** "Never here" in the notification. */
@@ -207,6 +228,11 @@ class LeftBehindService : Service() {
         @Volatile
         var isRunning = false
             private set
+
+        // Part of the README: other apps depend on these names
+        const val ACTION_TAG_NEARBY = "de.supaeasy.findmyhaystack.TAG_NEARBY"
+        const val ACTION_TAG_GONE = "de.supaeasy.findmyhaystack.TAG_GONE"
+        const val EXTRA_NAME = "name"
 
         /** Runs, but may only watch again once the app was open. */
         @Volatile

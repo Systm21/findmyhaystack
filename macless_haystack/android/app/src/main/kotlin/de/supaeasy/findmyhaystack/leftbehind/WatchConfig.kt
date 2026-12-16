@@ -13,6 +13,10 @@ data class WatchedTag(
     val googleIds: Set<String>,
     /** Until when [googleIds] are known (unix time in ms), null if they do not change. */
     val googleIdsUntil: Long?,
+    /** Tell the user when the tag stays behind. */
+    val alert: Boolean = true,
+    /** Tell other apps when the tag is near or gone. */
+    val share: Boolean = false,
 ) {
     /** False if a rolling Google-only tag outlived its known identifiers: the app must fetch new ones. */
     fun isRecognizable(now: Long) =
@@ -22,12 +26,14 @@ data class WatchedTag(
         .put("id", id).put("name", name)
         .put("appleKeys", JSONArray(appleKeys)).put("googleIds", JSONArray(googleIds))
         .put("googleIdsUntil", googleIdsUntil ?: JSONObject.NULL)
+        .put("alert", alert).put("share", share)
 
     companion object {
         fun fromJson(json: JSONObject) = WatchedTag(
             json.getString("id"), json.getString("name"),
             json.optJSONArray("appleKeys").strings(), json.optJSONArray("googleIds").strings(),
-            if (json.isNull("googleIdsUntil")) null else json.getLong("googleIdsUntil"))
+            if (json.isNull("googleIdsUntil")) null else json.getLong("googleIdsUntil"),
+            json.optBoolean("alert", true), json.optBoolean("share", false))
     }
 }
 

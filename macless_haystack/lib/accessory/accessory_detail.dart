@@ -113,7 +113,10 @@ class _AccessoryDetailState extends State<AccessoryDetail> {
           ]),
           LeftBehindSection(
             accessory: widget.accessory,
-            onChanged: (on) => setState(() => edited.notifyLeftBehind = on),
+            onChanged: () => setState(() {
+              edited.notifyLeftBehind = widget.accessory.notifyLeftBehind;
+              edited.shareNearby = widget.accessory.shareNearby;
+            }),
           ),
           AccessoryAppearanceEditor(accessory: edited, onChanged: _apply),
           GroupedSection(

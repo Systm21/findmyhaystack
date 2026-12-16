@@ -103,9 +103,33 @@ void main() {
     expect(accessory.notifyLeftBehind, isFalse);
   });
 
+  test('the two switches of a tag are independent', () async {
+    final watch = await start({});
+    final pair = await FindMyController.importKeyPair(privateKey);
+    final scooter = tag('a', apple: pair.hashedPublicKey);
+    registry.addAccessory(scooter);
+
+    List<bool> sent() {
+      final tags = jsonDecode(calls.lastWhere((c) => c.method == 'setTags').arguments as String) as List;
+      return [for (final t in tags) ...[t['alert'] as bool, t['share'] as bool]];
+    }
+
+    expect(await watch.setShared(scooter, true), isNull);
+    expect(sent(), [false, true]);
+    expect(await watch.setWatched(scooter, true), isNull);
+    expect(sent(), [true, true]);
+    await watch.setShared(scooter, false);
+    expect(sent(), [true, false]);
+    await watch.setWatched(scooter, false);
+    expect(sent(), isEmpty);
+  });
+
   test('the choice is stored with the tag', () {
-    final accessory = tag('a', google: 'g1')..notifyLeftBehind = true;
+    final accessory = tag('a', google: 'g1')..notifyLeftBehind = true
+      ..shareNearby = true;
     expect(Accessory.fromJson(jsonDecode(jsonEncode(accessory))).notifyLeftBehind, isTrue);
     expect(accessory.clone().notifyLeftBehind, isTrue);
+    expect(Accessory.fromJson(jsonDecode(jsonEncode(accessory))).shareNearby, isTrue);
+    expect(accessory.clone().shareNearby, isTrue);
   });
 }

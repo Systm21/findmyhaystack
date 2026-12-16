@@ -85,6 +85,19 @@ The Android app tells you when you walk away without your backpack, for tags in 
 It works with nRF51 and nRF52 tags. ESP32 tags send too rarely, and bought Google trackers cannot be recognized. If no
 notification comes, see the [FAQ](FAQ.md#why-am-i-not-notified-when-i-leave-a-tag-behind).
 
+### Tell other apps
+
+With **Edit → Tell other apps** a tag can start automations on the phone, for example in MacroDroid or Tasker: the scooter is
+nearby, so start the navigation app. The app then sends a broadcast when the tag comes near or is gone:
+
+| Action | When | Extra `name` |
+| --- | --- | --- |
+| `de.supaeasy.findmyhaystack.TAG_NEARBY` | the phone hears the tag | name of the tag |
+| `de.supaeasy.findmyhaystack.TAG_GONE` | not heard for two minutes, or Bluetooth is off | name of the tag |
+
+In MacroDroid this is the trigger *Intent Received*. The switch is off by default, because every app on the phone can receive the
+broadcast. It works without *Notify when left behind*, and needs the same permissions and tags.
+
 ## FindMyHaystack Studio
 
 The desktop app sets up a tag in three steps: **New Tag → Flash → Add to the app**.

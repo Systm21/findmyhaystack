@@ -37,18 +37,21 @@ class WatchNotifications(private val context: Context) {
     }
 
     /** The permanent notification Android requires; [problem] explains why the watch cannot work right now. */
-    fun status(tagCount: Int, problem: String?): Notification =
-        NotificationCompat.Builder(context, STATUS)
+    fun status(tags: List<WatchedTag>, problem: String?): Notification {
+        val purpose = if (tags.any { it.alert } || tags.isEmpty()) "You are told when you leave one behind"
+        else "Other apps are told when one is nearby"
+        return NotificationCompat.Builder(context, STATUS)
             .setSmallIcon(R.drawable.ic_stat_tag)
-            .setContentTitle(problem ?: "Watching $tagCount ${if (tagCount == 1) "tag" else "tags"}")
-            .setContentText(if (problem == null) "You are told when you leave one behind" else "Tags may not be noticed")
+            .setContentTitle(problem ?: "Watching ${tags.size} ${if (tags.size == 1) "tag" else "tags"}")
+            .setContentText(if (problem == null) purpose else "Tags may not be noticed")
             .setContentIntent(openApp(null))
             .setOngoing(true).setSilent(true).setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
+    }
 
-    fun updateStatus(tagCount: Int, problem: String?) = manager.notify(STATUS_ID, status(tagCount, problem))
+    fun updateStatus(tags: List<WatchedTag>, problem: String?) = manager.notify(STATUS_ID, status(tags, problem))
 
     fun showLeftBehind(tag: WatchedTag, place: Position, seenAt: Long) {
         val coordinates = String.format(Locale.US, "%.6f,%.6f", place.latitude, place.longitude)

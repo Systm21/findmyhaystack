@@ -78,7 +78,8 @@ class WatchState {
   bool get canWatch => bluetooth && location && notifications;
 }
 
-/// Notifications when the phone moves away from a tag. The watch itself is an
+/// Notifications when the phone moves away from a tag, and messages to other
+/// apps when a tag is near or gone. The watch itself is an
 /// Android service (android/…/leftbehind); this class tells it what the tags
 /// send and passes on its state.
 class LeftBehind extends ChangeNotifier with WidgetsBindingObserver {
@@ -175,14 +176,21 @@ class LeftBehind extends ChangeNotifier with WidgetsBindingObserver {
       _update('setPlaces', jsonEncode([for (final p in places) p.toJson()]));
 
   /// Switches the watch for one tag. Returns a problem to show, or null.
-  Future<String?> setWatched(Accessory accessory, bool watched) async {
-    accessory.notifyLeftBehind = watched;
+  Future<String?> setWatched(Accessory accessory, bool watched) =>
+      _switch(accessory, watched, (on) => accessory.notifyLeftBehind = on);
+
+  /// Switches the messages to other apps for one tag, like [setWatched].
+  Future<String?> setShared(Accessory accessory, bool shared) =>
+      _switch(accessory, shared, (on) => accessory.shareNearby = on);
+
+  Future<String?> _switch(Accessory accessory, bool on, void Function(bool) set) async {
+    set(on);
     _googleIdsFailed.remove(accessory.googleId);
     registry.editAccessory(accessory, accessory.clone());
     await _sync();
-    final problem = watched ? problems[accessory.id] : null;
+    final problem = on ? problems[accessory.id] : null;
     if (problem != null) {
-      accessory.notifyLeftBehind = false;
+      set(false);
       registry.editAccessory(accessory, accessory.clone());
     }
     return problem;
@@ -202,7 +210,7 @@ class LeftBehind extends ChangeNotifier with WidgetsBindingObserver {
         _syncAgain = false;
         final watched = [
           for (final a in registry.accessories)
-            if (a.notifyLeftBehind && a.isActive) a
+            if ((a.notifyLeftBehind || a.shareNearby) && a.isActive) a
         ];
         final tags = await describeTags(watched);
         final json = jsonEncode(tags);
@@ -235,6 +243,8 @@ class LeftBehind extends ChangeNotifier with WidgetsBindingObserver {
         'appleKeys': appleKeys,
         'googleIds': google?['eids'] ?? const [],
         'googleIdsUntil': google?['validUntil'] == null ? null : (google!['validUntil'] as num).toInt() * 1000,
+        'alert': accessory.notifyLeftBehind,
+        'share': accessory.shareNearby,
       });
     }
     this.problems = problems;
