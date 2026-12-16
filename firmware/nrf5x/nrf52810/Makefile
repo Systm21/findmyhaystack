@@ -22,7 +22,9 @@ SRC := ../main.c ../openhaystack.c ../findhub.c ../fmdn_eid.c platform.c \
        ../third_party/micro-ecc/uECC.c ../third_party/tiny-aes/aes.c \
        $(MDK)/system_nrf52810.c
 OBJ := $(addprefix $(BUILD)/,$(notdir $(SRC:.c=.o))) $(BUILD)/gcc_startup_nrf52810.o
-VPATH := .:..:../third_party/micro-ecc:../third_party/tiny-aes:$(MDK)
+# Only for sources: with VPATH, make would also take ../_build of the other firmware for this one
+vpath %.c . .. ../third_party/micro-ecc ../third_party/tiny-aes $(MDK)
+vpath %.S $(MDK)
 
 FLAGS := -mcpu=cortex-m4 -mthumb -mabi=aapcs -mfloat-abi=soft
 FLAGS += -DFMH_NRF52810 -DNRF52810_XXAA -DNRF52 -DFLOAT_ABI_SOFT -DS112 -DSOFTDEVICE_PRESENT -DNRF_SD_BLE_API_VERSION=7
