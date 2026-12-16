@@ -29,7 +29,8 @@ vpath %.S $(MDK)
 FLAGS := -mcpu=cortex-m4 -mthumb -mabi=aapcs -mfloat-abi=soft
 FLAGS += -DFMH_NRF52810 -DNRF52810_XXAA -DNRF52 -DFLOAT_ABI_SOFT -DS112 -DSOFTDEVICE_PRESENT -DNRF_SD_BLE_API_VERSION=7
 FLAGS += -D__HEAP_SIZE=0 -D__STACK_SIZE=4096
-CFLAGS := $(FLAGS) -std=gnu99 -Os -g -Wall -Werror -ffunction-sections -fdata-sections -fno-strict-aliasing -fshort-enums
+# -Wno-attributes: older GCC versions do not know "nonstring" for two-dimensional arrays (main.c)
+CFLAGS := $(FLAGS) -std=gnu99 -Os -g -Wall -Werror -Wno-attributes -ffunction-sections -fdata-sections -fno-strict-aliasing -fshort-enums
 CFLAGS += -I. -I.. -I../third_party/micro-ecc -I../third_party/tiny-aes
 CFLAGS += -isystem $(MDK) -isystem $(S112)/headers -isystem $(S112)/headers/nrf52 -isystem $(NRF5_SDK)/components/toolchain/cmsis/include
 # The same options as for the other nRF chips (../Makefile)
