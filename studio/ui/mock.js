@@ -11,8 +11,8 @@
   const state = {
     version: '0.2.0',
     platform: 'win32',
-    hardware: { nrf51: 'nRF51 (iBeacon)', nrf52: 'nRF52', esp32: 'ESP32' },
-    firmware: { nrf51: true, nrf52: true, esp32: true, openocd: true },
+    hardware: { nrf51: 'nRF51 (iBeacon)', nrf52810: 'nRF52810', nrf52: 'nRF52832', esp32: 'ESP32' },
+    firmware: { nrf51: true, nrf52810: true, nrf52: true, esp32: true, openocd: true },
     batteries: { CR2032: 225, CR2450: 620, CR2477: 1000, '2xAAA': 1000, '2xAA': 2500 },
     googleIntervals: [100, 200, 500, 1000, 2000],
     google: { signedIn: location.search.includes('google'), account: 'you@example.com' },

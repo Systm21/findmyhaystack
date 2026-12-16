@@ -1,12 +1,18 @@
 """Builds the tag firmware and flashes it: nRF51/nRF52 with an ST-Link (OpenOCD), ESP32 over USB (esptool)."""
 import os
+import re
 import subprocess
 import sys
 import tempfile
 
 from . import paths
 
-NRF_TARGETS = {'nrf51': 'target/nrf51.cfg', 'nrf52': 'target/nrf52.cfg'}
+NRF_TARGETS = {'nrf51': 'target/nrf51.cfg', 'nrf52810': 'target/nrf52.cfg', 'nrf52': 'target/nrf52.cfg'}
+# The nRF52 chips name themselves (FICR INFO.PART). Which of them each firmware runs on:
+NRF52_PART_REGISTER = '0x10000100'
+NRF52_FIRMWARE_PARTS = {'nrf52810': {0x52805, 0x52810, 0x52811, 0x52832}, 'nrf52': {0x52832}}
+LOCKED = 'AP lock engaged'  # what OpenOCD's nrf52.cfg says about a protected chip
+NRF_NAMES = {'nrf51': 'nRF51', 'nrf52810': 'nRF52810', 'nrf52': 'nRF52832'}
 ESP32_PARTS = [('0x1000', 'esp32/bootloader.bin'), ('0x8000', 'esp32/partitions.bin'),
                ('0x10000', 'esp32/firmware.bin')]
 ESP32_KEYS_OFFSET = '0x110000'
@@ -31,6 +37,7 @@ def firmware_status():
     """Which firmware files and tools are available."""
     return {
         'nrf51': paths.firmware_file('nrf51_firmware.bin') is not None,
+        'nrf52810': paths.firmware_file('nrf52810_firmware.bin') is not None,
         'nrf52': paths.firmware_file('nrf52_firmware.bin') is not None,
         'esp32': all(paths.firmware_file(name) for _, name in ESP32_PARTS),
         'openocd': paths.openocd_executable() is not None,
@@ -77,7 +84,7 @@ def build_firmware(tag):
             return patcher.build_esp32_key_partition(_apple_keys(tag), eid), ['ESP32 key partition built']
         source = paths.firmware_file(f"{tag['hardware']}_firmware.bin")
         if not source:
-            raise FlashError(f"The {tag['hardware']} firmware is missing in this build of the Studio")
+            raise FlashError(f"The {NRF_NAMES[tag['hardware']]} firmware is missing in this build of the Studio")
         with open(source, 'rb') as f:
             firmware = f.read()
         return patcher.patch_nrf_firmware(
@@ -134,6 +141,9 @@ def _openocd(hardware, commands, log):
         if code == 0:
             _working_setup = setup
             return 0
+        if LOCKED in text:  # connected, the chip just refuses
+            _working_setup = setup
+            return code
         if 'open failed' in text or 'No device found' in text:
             log('No ST-Link found. Is it plugged in and is its driver installed?')
             return code
@@ -142,16 +152,71 @@ def _openocd(hardware, commands, log):
     return code
 
 
+def nrf52_part(output):
+    """The chip type in OpenOCD's answer to 'mdw 0x10000100', e.g. 0x52810. None if it is not in there."""
+    match = re.search(rf'{NRF52_PART_REGISTER}:\s*([0-9a-fA-F]{{8}})\b', output)
+    part = int(match.group(1), 16) if match else None
+    return part if part not in (0, 0xFFFFFFFF) else None
+
+
+def wrong_chip(hardware, part):
+    """What to tell the user if the firmware for this hardware does not run on the chip, else None."""
+    if part is None or part in NRF52_FIRMWARE_PARTS[hardware]:
+        return None
+    fitting = [NRF_NAMES[h] for h, parts in NRF52_FIRMWARE_PARTS.items() if part in parts]
+    hint = f'Create the tag again with the hardware {fitting[0]}.' if fitting else 'There is no firmware for it yet.'
+    return f'This chip is an nRF{part:X}, the {NRF_NAMES[hardware]} firmware does not run on it. {hint}'
+
+
+def _nrf52_probe(hardware, log):
+    """Asks an nRF52 what it is, without changing it. Returns (answered, locked, part)."""
+    output = []
+
+    def collect(line):
+        output.append(line)
+        log(line)
+
+    code = _openocd(hardware, f'init; halt; mdw {NRF52_PART_REGISTER}; resume; exit', collect)
+    text = '\n'.join(output)
+    return code == 0, LOCKED in text, nrf52_part(text)
+
+
 def check_stlink(hardware, log):
-    """Connects to the chip without changing it. Returns True if it answered."""
-    code = _openocd(hardware, 'init; halt; resume; exit', log)
-    return code == 0
+    """Connects to the chip without changing it. Returns True if it answered and fits the hardware."""
+    if hardware not in NRF52_FIRMWARE_PARTS:
+        return _openocd(hardware, 'init; halt; resume; exit', log) == 0
+    answered, locked, part = _nrf52_probe(hardware, log)
+    if locked:
+        log('The wiring is fine. The chip is protected against reading; "Flash Tag" erases and unlocks it.')
+        return True
+    problem = wrong_chip(hardware, part)
+    if problem:
+        log(problem)
+    return answered and not problem
+
+
+def _prepare_nrf52(hardware, log):
+    """Before anything is erased: unlocks a protected chip and refuses a firmware that does not run on it."""
+    answered, locked, part = _nrf52_probe(hardware, log)
+    if locked:
+        log('The chip is protected. Erasing and unlocking it …')
+        _openocd(hardware, 'init; nrf52_recover; exit', log)
+        answered, locked, part = _nrf52_probe(hardware, log)
+        if locked:
+            raise FlashError('The chip could not be unlocked. Disconnect it from the ST-Link for a moment and try again.')
+    if not answered:
+        raise FlashError('The chip does not answer – see the log. Check the wiring and that the ST-Link driver is installed.')
+    problem = wrong_chip(hardware, part)
+    if problem:
+        raise FlashError(problem)
 
 
 def flash_nrf(tag, log):
     image, lines = build_firmware(tag)
     for line in lines:
         log(line)
+    if tag['hardware'] in NRF52_FIRMWARE_PARTS:
+        _prepare_nrf52(tag['hardware'], log)
     with tempfile.TemporaryDirectory(prefix='fmh-') as tmp:
         path = os.path.join(tmp, 'firmware.bin').replace('\\', '/')
         with open(path, 'wb') as f:

@@ -36,7 +36,8 @@ def _read_version():
 VERSION = _read_version()
 HARDWARE = {
     'nrf51': 'nRF51 (iBeacon)',
-    'nrf52': 'nRF52',
+    'nrf52810': 'nRF52810',
+    'nrf52': 'nRF52832',
     'esp32': 'ESP32',
 }
 

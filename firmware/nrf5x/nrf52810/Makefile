@@ -1,0 +1,63 @@
+# Firmware for the nRF52810 (also runs on the nRF52832), with SoftDevice S112 v7.2.0.
+#
+#   make -C firmware/nrf5x/nrf52810 NRF5_SDK=/path/to/nRF5_SDK_17.1.0_ddde560
+#
+# Needs arm-none-eabi-gcc and the nRF5 SDK 17.1.0 from Nordic (its headers, startup code and the
+# SoftDevice). Result: ../compiled/nrf52810_firmware.bin, flashed at address 0.
+
+NRF5_SDK ?= nRF5_SDK_17.1.0_ddde560
+PREFIX ?= arm-none-eabi-
+CC := $(PREFIX)gcc
+OBJCOPY := $(PREFIX)objcopy
+SIZE := $(PREFIX)size
+
+BUILD := _build
+OUT := ../compiled
+MDK := $(NRF5_SDK)/modules/nrfx/mdk
+S112 := $(NRF5_SDK)/components/softdevice/s112
+SOFTDEVICE := $(S112)/hex/s112_nrf52_7.2.0_softdevice.hex
+APP_START := 0x19000
+
+SRC := ../main.c ../openhaystack.c ../findhub.c ../fmdn_eid.c platform.c \
+       ../third_party/micro-ecc/uECC.c ../third_party/tiny-aes/aes.c \
+       $(MDK)/system_nrf52810.c
+OBJ := $(addprefix $(BUILD)/,$(notdir $(SRC:.c=.o))) $(BUILD)/gcc_startup_nrf52810.o
+VPATH := .:..:../third_party/micro-ecc:../third_party/tiny-aes:$(MDK)
+
+FLAGS := -mcpu=cortex-m4 -mthumb -mabi=aapcs -mfloat-abi=soft
+FLAGS += -DFMH_NRF52810 -DNRF52810_XXAA -DNRF52 -DFLOAT_ABI_SOFT -DS112 -DSOFTDEVICE_PRESENT -DNRF_SD_BLE_API_VERSION=7
+FLAGS += -D__HEAP_SIZE=0 -D__STACK_SIZE=4096
+CFLAGS := $(FLAGS) -std=gnu99 -Os -g -Wall -Werror -ffunction-sections -fdata-sections -fno-strict-aliasing -fshort-enums
+CFLAGS += -I. -I.. -I../third_party/micro-ecc -I../third_party/tiny-aes
+CFLAGS += -isystem $(MDK) -isystem $(S112)/headers -isystem $(S112)/headers/nrf52 -isystem $(NRF5_SDK)/components/toolchain/cmsis/include
+# The same options as for the other nRF chips (../Makefile)
+CFLAGS += -DuECC_ENABLE_VLI_API=1 -DuECC_OPTIMIZATION_LEVEL=1 -DuECC_SUPPORT_COMPRESSED_POINT=0
+CFLAGS += -DuECC_SUPPORTS_secp192r1=0 -DuECC_SUPPORTS_secp224r1=0 -DuECC_SUPPORTS_secp256r1=0 -DuECC_SUPPORTS_secp256k1=0
+CFLAGS += -DAES256=1 -DCBC=0 -DCTR=0
+LDFLAGS := $(FLAGS) -T firmware.ld -L $(MDK) -Wl,--gc-sections -Wl,-Map=$(BUILD)/firmware.map --specs=nano.specs
+
+build: $(OUT)/nrf52810_firmware.bin
+
+$(BUILD) $(OUT):
+	mkdir -p $@
+
+$(BUILD)/%.o: %.c platform.h Makefile | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/%.o: %.S Makefile | $(BUILD)
+	$(CC) $(FLAGS) -c $< -o $@
+
+$(BUILD)/firmware.elf: $(OBJ) firmware.ld
+	$(CC) $(LDFLAGS) $(OBJ) -o $@
+	$(SIZE) $@
+
+# One image: MBR and SoftDevice, filled up to the start of the application, then the application
+$(OUT)/nrf52810_firmware.bin: $(BUILD)/firmware.elf $(SOFTDEVICE) | $(OUT)
+	$(OBJCOPY) -I ihex -O binary --gap-fill 0xFF --pad-to $(APP_START) $(SOFTDEVICE) $(BUILD)/softdevice.bin
+	$(OBJCOPY) -O binary $(BUILD)/firmware.elf $(BUILD)/app.bin
+	cat $(BUILD)/softdevice.bin $(BUILD)/app.bin > $@
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: build clean

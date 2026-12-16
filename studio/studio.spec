@@ -4,7 +4,7 @@
 #   pyinstaller studio/studio.spec
 #
 # Optional, put next to this file before building (the CI does this):
-#   build/firmware/nrf51_firmware.bin, nrf52_firmware.bin, esp32/{bootloader,partitions,firmware}.bin
+#   build/firmware/nrf51_firmware.bin, nrf52810_firmware.bin, nrf52_firmware.bin, esp32/{bootloader,partitions,firmware}.bin
 #   build/openocd/  (an OpenOCD distribution with bin/ and openocd/scripts/)
 # Works the same on macOS and Linux (then also build/openocd from the matching xPack OpenOCD).
 import os

@@ -37,7 +37,7 @@ A tag is a cheap Bluetooth beacon for a few euros with the FindMyHaystack firmwa
 | **Endpoint** (Docker) | your own small server; it holds the logins and asks Apple and Google for locations |
 | **FindMyHaystack Studio** (Windows; macOS and Linux from source) | creates and flashes tags without a command line |
 | **Firmware** (nRF51, nRF52, ESP32) | makes a cheap beacon send to Apple, Google or both |
-| **Flashing jigs** (3D print) | connect two common beacons to the programmer without soldering |
+| **Flashing jigs** (3D print) | connect three common beacons to the programmer without soldering |
 
 FindMyHaystack is based on [Macless Haystack](https://github.com/dchristl/macless-haystack) and adds Google's Find Hub network
 (the idea came up in [macless-haystack#83](https://github.com/dchristl/macless-haystack/issues/83)). You can also use only one of the two networks,
@@ -134,7 +134,7 @@ flowchart TD
 - **For Apple**: an Apple ID with two-factor authentication (code on an Apple device or by SMS). Consider a separate Apple ID for this.
 - **For Google**: a Google account with at least one Android device that has a screen lock and [Find Hub](https://support.google.com/android/answer/3265955)
   enabled, and **Google Chrome** on a desktop computer for the one-time login.
-- **For a tag**: a beacon with nRF51822 (the hardware this project is tested with), nRF52 or an ESP32, and an **ST-Link V2** for the nRF ones.
+- **For a tag**: a beacon with nRF51822 or nRF52810 (both tested), nRF52832 or an ESP32, and an **ST-Link V2** for the nRF ones.
 
 > [!TIP]
 > On your Android devices, set *Find Hub → Find your offline devices* to **With network in all areas**. Otherwise Google
@@ -272,7 +272,7 @@ account appears below it once step 3 is done.
 
 1. **New Tag**: choose name, hardware and networks, and rolling keys if you like.
 2. **Flash**: take the battery out, connect the tag to the ST-Link (SWDIO, SWCLK, GND, 3.3 V), then *Check connection* and *Flash Tag*. The Studio
-   shows where the pins are. For two common beacons there is a [jig](#flashing-jigs), so you do not have to solder.
+   shows where the pins are. For three common beacons there is a [jig](#flashing-jigs), so you do not have to solder.
 3. **Add to the app**: save the file, copy it to your phone and open it in the app with **+ → From JSON file**. Delete the copies afterwards,
    they contain the private keys of the tag.
 
@@ -304,14 +304,14 @@ The first location can take from a few minutes to some hours. It needs a phone t
 
 ## Flashing jigs
 
-Two 3D-printable jigs connect the most common nRF51822 beacons to the ST-Link. Put the board in with the parts facing down, press it onto the
-spring-loaded pins with a finger and click *Flash Tag*: no soldering on the beacon. Both are printed and tested.
+Three 3D-printable jigs connect common nRF51822 and nRF52810 beacons to the ST-Link. Put the board in with the parts facing down, press it onto the
+spring-loaded pins with a finger and click *Flash Tag*: no soldering on the beacon. All of them are printed and tested.
 
-| [YJ-15044](hardware/jig-yj15044/README.md) | [Beacon without case, 25 mm](hardware/jig-nrf51822-beacon/README.md) |
-|---|---|
-| <img src="hardware/jig-yj15044/preview.png" width="380" alt="Jig for the YJ-15044 beacon with four pogo pins" /> | <img src="hardware/jig-nrf51822-beacon/preview.png" width="380" alt="Jig for the 25 mm beacon with four pogo pins" /> |
-| waterproof beacon, 40.3 mm board | small beacon by Radioland, 25 mm board |
-| [STL](hardware/jig-yj15044/yj15044_jig.stl) · [OpenSCAD](hardware/jig-yj15044/yj15044_jig.scad) | [STL](hardware/jig-nrf51822-beacon/nrf51822_beacon_jig.stl) · [OpenSCAD](hardware/jig-nrf51822-beacon/nrf51822_beacon_jig.scad) |
+| [YJ-15044](hardware/jig-yj15044/README.md) | [Beacon without case, 25 mm](hardware/jig-nrf51822-beacon/README.md) | [Holyiot 21011](hardware/jig-holyiot-21011/README.md) |
+|---|---|---|
+| <img src="hardware/jig-yj15044/preview.png" width="260" alt="Jig for the YJ-15044 beacon with four pogo pins" /> | <img src="hardware/jig-nrf51822-beacon/preview.png" width="260" alt="Jig for the 25 mm beacon with four pogo pins" /> | <img src="hardware/jig-holyiot-21011/preview.png" width="260" alt="Jig for the Holyiot 21011 with four pogo pins" /> |
+| nRF51822, waterproof, 40.3 mm board | nRF51822, small beacon by Radioland, 25 mm board | nRF52810, waterproof, 27.4 mm board |
+| [STL](hardware/jig-yj15044/yj15044_jig.stl) · [OpenSCAD](hardware/jig-yj15044/yj15044_jig.scad) | [STL](hardware/jig-nrf51822-beacon/nrf51822_beacon_jig.stl) · [OpenSCAD](hardware/jig-nrf51822-beacon/nrf51822_beacon_jig.scad) | [STL](hardware/jig-holyiot-21011/holyiot_21011_jig.stl) · [OpenSCAD](hardware/jig-holyiot-21011/holyiot_21011_jig.scad) |
 
 You need one print (with supports for the hollow underside), four P75-B1 pogo pins and four wires per jig. GitHub shows the STL files as 3D models you can turn. Measure your
 board before you print; the OpenSCAD files adapt to other sizes.

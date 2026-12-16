@@ -32,7 +32,15 @@ or about 7 months on a CR2032.
 > [!WARNING]
 > Tested target: the cheap nRF51822 iBeacons (QFAA, 256 kB flash, 16 kB RAM) from the
 > [iBeacon step-by-step guide](https://github.com/acalatrava/openhaystack-firmware/blob/main/apps/openhaystack-alternative/iBeacon%20StepByStep.md).
-> The nRF52 build compiles but is untested.
+> The nRF52810 build is tested with a Holyiot 21011. The nRF52832 build compiles but is untested.
+
+**Which file for which chip?**
+
+| File | Chip |
+|---|---|
+| `nrf51_firmware.bin` | nRF51822 with 256 kB flash |
+| `nrf52810_firmware.bin` | nRF52810 (192 kB flash, 24 kB RAM), e.g. in the Holyiot 21011; by its specification also nRF52805, nRF52811 and nRF52832 |
+| `nrf52_firmware.bin` | nRF52832 only, it needs 64 kB of RAM and does not start on an nRF52810 |
 
 ### 1. Get the keys
 
@@ -68,7 +76,7 @@ so you can patch it again for the next tag.
 
 With an ST-Link V2 and [OpenOCD](https://openocd.org/) (on Windows e.g. from the
 [xPack OpenOCD](https://github.com/xpack-dev-tools/openocd-xpack/releases) release). Wire SWDIO, SWCLK, GND and 3.3 V as
-shown in `pinout_beacon_without_case.jpg` or `pinout_waterproof_beacon_with_case.jpg` (for both boards there is a
+shown in `pinout_beacon_without_case.jpg` or `pinout_waterproof_beacon_with_case.jpg` (for both boards and the Holyiot 21011 there is a
 [flashing jig](../../README.md#flashing-jigs), so you do not have to solder), then run in this folder:
 
 ```bash
@@ -79,7 +87,11 @@ With an ST-Link clone that has old firmware, current OpenOCD versions may refuse
 `-f interface/stlink-hla.cfg -c "transport select hla_swd" -f target/nrf51.cfg` instead of `-f openocd.cfg`.
 (The Studio tries both automatically.)
 
-`mass_erase` also removes the read protection of factory-programmed beacons. The `.bin` already contains the SoftDevice (S130),
+For an nRF52, replace `-f openocd.cfg` with `-f interface/stlink.cfg -c "transport select swd" -f target/nrf52.cfg`. If OpenOCD says
+*AP lock engaged*, the chip is read-protected: run `-c "init; nrf52_recover; exit"` first, which erases and unlocks it. The Studio
+does both by itself.
+
+`mass_erase` also removes the read protection of factory-programmed nRF51 beacons. The `.bin` already contains the SoftDevice,
 so it is written to address 0.
 
 > [!NOTE]
@@ -96,3 +108,14 @@ NRF_MODEL=nrf51 make build     # or: make build  (nRF52)
 
 You need `arm-none-eabi-gcc` and `mergehex` from the nRF Command Line Tools; the GitHub workflow in
 `.github/workflows/build.yaml` shows the exact versions.
+
+The **nRF52810** firmware has its own small build in [`nrf52810`](nrf52810). It uses the same `main.c`, but SoftDevice S112 v7.2.0
+from Nordic's [nRF5 SDK 17.1.0](https://www.nordicsemi.com/Products/Development-software/nRF5-SDK), because the older S132 does not
+support this chip. It does not need `mergehex`:
+
+```bash
+make -C nrf52810 NRF5_SDK=/path/to/nRF5_SDK_17.1.0_ddde560
+```
+
+Besides the test on a real tag, it was tested in [Renode](https://renode.io/) with 192 kB of flash and 24 kB of RAM: start, all three advertising channels,
+switching between the networks, key changes, rolling Google IDs (compared with the Python reference) and saving the clock to flash.

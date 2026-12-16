@@ -1,5 +1,5 @@
 /*
- * findmyhaystack firmware for nRF51 / nRF52
+ * findmyhaystack firmware for nRF51 / nRF52 (nRF52810: see nrf52810/)
  *
  * Advertises in Apple's Find My network (OpenHaystack keys) and in Google's Find Hub network
  * (FMDN), alternating between both. Either network can be left out by not patching it; then the
@@ -18,11 +18,15 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef FMH_NRF52810
+#include "nrf52810/platform.h"
+#else
 #include "ble_stack.h"
+#include "app_timer.h"
+#endif
 #include "openhaystack.h"
 #include "findhub.h"
 #include "fmdn_eid.h"
-#include "app_timer.h"
 #include "battery.h"
 #include "nrf_soc.h"
 
@@ -49,7 +53,9 @@
 #endif
 #define CLOCK_STORE_WORDS (FLASH_PAGE_SIZE / 4)
 
+#ifndef FMH_NRF52810
 APP_TIMER_DEF(m_tick_timer_id);
+#endif
 
 /* Patched data lives in flash. 'const volatile' alone is not enough for every GCC version, so name the section. */
 #define IN_FLASH(name) __attribute__((used, section(".rodata." name)))
@@ -233,7 +239,11 @@ static void save_counter(void)
 
 static void advertise_current_network(void)
 {
+#ifdef FMH_NRF52810
+    stopAdvertisement();
+#else
     sd_ble_gap_adv_stop();
+#endif
 
     if (current_network == NETWORK_GOOGLE)
     {
@@ -391,14 +401,18 @@ int main(void)
      */
     if (apple_enabled || google_rolling)
     {
-        uint32_t err_code;
         tick_seconds = (apple_enabled && google_enabled) ? NETWORK_SWITCH_INTERVAL_SECONDS : IDLE_TICK_INTERVAL_SECONDS;
 
+#ifdef FMH_NRF52810
+        tick_timer_start(tick_seconds, tick_handler);
+#else
+        uint32_t err_code;
         APP_TIMER_INIT(APP_TIMER_PRESCALER, APP_TIMER_OP_QUEUE_SIZE, NULL);
         err_code = app_timer_create(&m_tick_timer_id, APP_TIMER_MODE_REPEATED, tick_handler);
         APP_ERROR_CHECK(err_code);
         err_code = app_timer_start(m_tick_timer_id, APP_TIMER_TICKS(tick_seconds * 1000, APP_TIMER_PRESCALER), NULL);
         APP_ERROR_CHECK(err_code);
+#endif
     }
 
     while (1)

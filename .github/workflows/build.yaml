@@ -49,7 +49,7 @@ jobs:
       - name: Run endpoint tests
         run: |
           pip install -r endpoint/requirements.txt pytest
-          python -m pytest -q endpoint/tests
+          python -m pytest -q endpoint/tests studio/tests
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - name: Login to GitHub Container Registry
@@ -152,6 +152,20 @@ jobs:
           make build
           make clean
           NRF_MODEL=nrf51 make build
+      # The nRF52810 needs SoftDevice S112 from a newer SDK than the one in the submodule
+      - name: Cache nRF5 SDK 17.1.0
+        uses: actions/cache@v6
+        with:
+          path: /tmp/nrf5-sdk.zip
+          key: nrf5-sdk-17.1.0
+      - name: Build nRF52810 firmware
+        run: |
+          if [ ! -f /tmp/nrf5-sdk.zip ]; then
+            wget -q https://nsscprodmedia.blob.core.windows.net/prod/software-and-other-downloads/sdks/nrf5/binaries/nrf5_sdk_17.1.0_ddde560.zip -O /tmp/nrf5-sdk.zip
+          fi
+          echo "5bfe38e744c39fd7f30e10077ba12df306ef91f368894795d6a3e7a62dc68061  /tmp/nrf5-sdk.zip" | sha256sum -c
+          unzip -q /tmp/nrf5-sdk.zip 'nRF5_SDK_17.1.0_ddde560/components/*' 'nRF5_SDK_17.1.0_ddde560/modules/*' -d /tmp
+          make -C firmware/nrf5x/nrf52810 NRF5_SDK=/tmp/nRF5_SDK_17.1.0_ddde560
       - uses: actions/upload-artifact@v7
         with:
           name: nrf5x-firmware

@@ -203,7 +203,7 @@ def _cli_nrf(args):
     out = args.output or os.path.splitext(args.firmware)[0] + '_patched.bin'
     open(out, 'wb').write(patched)
     print(f'Patched firmware: {out}')
-    print('Flash it right away, e.g.: openocd -f interface/stlink.cfg -f target/nrf51.cfg '
+    print('Flash it right away, e.g. (nRF52: target/nrf52.cfg): openocd -f interface/stlink.cfg -f target/nrf51.cfg '
           f'-c "init; halt; nrf5 mass_erase; program {os.path.basename(out)} 0x0 verify; reset; exit"')
 
 
@@ -225,7 +225,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='target', required=True)
     nrf = sub.add_parser('nrf', help='patch an nRF51/nRF52 firmware binary')
-    nrf.add_argument('firmware', help='nrf51_firmware.bin or nrf52_firmware.bin')
+    nrf.add_argument('firmware', help='nrf51_firmware.bin, nrf52810_firmware.bin or nrf52_firmware.bin')
     esp = sub.add_parser('esp32', help='create the key partition for the ESP32 firmware')
     for p in (nrf, esp):
         p.add_argument('--apple', metavar='KEYFILE', help='PREFIX_keyfile created by generate_keys.py')

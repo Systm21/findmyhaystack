@@ -11,7 +11,8 @@ A small desktop app that sets up DIY trackers for **Apple Find My** and **Google
 * **Rolling keys** (optional)
   * Apple: the tag switches between up to 50 keys, every 15 minutes to 4 hours
   * Google: the tag computes a new ID every 1024 seconds, like a commercial Find Hub tracker (nRF51/nRF52)
-* **Flash** – nRF51/nRF52 with an ST-Link V2 (OpenOCD is included), ESP32 over USB (esptool is included)
+* **Flash** – nRF51, nRF52810 and nRF52832 with an ST-Link V2 (OpenOCD is included), ESP32 over USB (esptool is included).
+  An nRF52 is asked for its type before anything is erased, and a read-protected one is unlocked
 * **Add to the app** – saves an import file for the FindMyHaystack app (+ › From JSON file)
 * **Google account** – the one-time Chrome login, and the login file for your endpoint
 
@@ -27,8 +28,9 @@ For the Google login you need **Google Chrome**.
 
 1. **New Tag**: name, color, hardware, networks. Turn on rolling keys if you like.
 2. **Flash**: connect the tag to the ST-Link (SWDIO, SWCLK, GND, 3.3 V – the app shows where the pins are),
-   *Check connection*, then *Flash Tag*. Flashing erases the chip. For two common beacons there is a 3D-printable jig, so you
-   do not have to solder: [YJ-15044](../hardware/jig-yj15044/README.md) and [beacon without case](../hardware/jig-nrf51822-beacon/README.md).
+   *Check connection*, then *Flash Tag*. Flashing erases the chip. For three common beacons there is a 3D-printable jig, so you
+   do not have to solder: [YJ-15044](../hardware/jig-yj15044/README.md), [beacon without case](../hardware/jig-nrf51822-beacon/README.md)
+   and [Holyiot 21011](../hardware/jig-holyiot-21011/README.md).
 3. **Add to the app**: *Save…* the import file, copy it to your phone and import it in the app.
 
 For Google you also need your [findmyhaystack endpoint](../README.md) with the Google login
@@ -61,7 +63,7 @@ pip install -r studio/requirements.txt
 python studio/findmyhaystack_studio.py
 ```
 
-Put the firmware next to it (`studio/firmware/nrf51_firmware.bin`, `nrf52_firmware.bin`, `esp32/…` from a release)
+Put the firmware next to it (`studio/firmware/nrf51_firmware.bin`, `nrf52810_firmware.bin`, `nrf52_firmware.bin`, `esp32/…` from a release)
 and install OpenOCD (macOS: `brew install open-ocd`, Linux: your package manager) for nRF tags.
 The UI is plain HTML/CSS/JS in `studio/ui` (pywebview); open `ui/index.html?mock` in a browser to work on it without Python.
 

@@ -15,9 +15,15 @@
       how: 'Flashed with an ST-Link V2 over SWD (SWDIO, SWCLK, GND, 3.3 V).',
     },
     nrf52: {
-      title: 'nRF52 – newer Nordic beacons',
-      chip: 'Nordic nRF52832 only (not nRF52810 or nRF52840). Builds, but not tested on hardware yet.',
-      examples: ['nRF52832 beacons and tags (e.g. Holyiot)', 'nRF52832 modules such as Ebyte E73-2G4M04S1B', 'Nordic nRF52 DK'],
+      title: 'nRF52832 – larger nRF52',
+      chip: 'Nordic nRF52832 (512 kB flash, 64 kB RAM). Builds, but not tested on hardware yet.',
+      examples: ['nRF52832 beacons and tags', 'nRF52832 modules such as Ebyte E73-2G4M04S1B', 'Nordic nRF52 DK'],
+      how: 'Flashed with an ST-Link V2 over SWD, like the nRF51.',
+    },
+    nrf52810: {
+      title: 'nRF52810 – newer small beacons',
+      chip: 'Nordic nRF52810 (192 kB flash, 24 kB RAM). Tested with a Holyiot 21011.',
+      examples: ['Holyiot 21011 and 21014', 'Boards sold as “nRF52810 beacon” or “BLE 5.0 beacon”'],
       how: 'Flashed with an ST-Link V2 over SWD, like the nRF51.',
     },
     esp32: {
@@ -29,7 +35,7 @@
   };
 
   // Rough power model for the battery estimate: charge per advertising event (µC) and sleep current (µA)
-  const CHIP_POWER = { nrf51: { event: 12, sleep: 4 }, nrf52: { event: 7, sleep: 3 } };
+  const CHIP_POWER = { nrf51: { event: 12, sleep: 4 }, nrf52810: { event: 7, sleep: 3 }, nrf52: { event: 7, sleep: 3 } };
   const BATTERY_LABEL = { CR2032: 'CR2032 coin cell', CR2450: 'CR2450 coin cell', CR2477: 'CR2477 coin cell', '2xAAA': '2 × AAA', '2xAA': '2 × AA' };
   const USABLE_CAPACITY = 0.8;  // share of the nominal capacity a tag can really use
   const SHELF_LIFE_YEARS = 7;    // lithium cells lose their charge on the shelf anyway
@@ -368,10 +374,11 @@
         <div class="pin"><span>Tag</span><b>GND</b><span>ST-Link GND</span></div>
         <div class="pin"><span>Tag</span><b>VDD</b><span>ST-Link 3.3V</span></div>
       </div>
-      <details class="disclosure"><summary class="row"><div class="row-text"><div class="row-title">Where are the pins?</div><div class="row-detail">Two common iBeacon boards</div></div>${ICON.chevron}</summary>
+      <details class="disclosure"><summary class="row"><div class="row-text"><div class="row-title">Where are the pins?</div><div class="row-detail">Three common beacon boards</div></div>${ICON.chevron}</summary>
         <div class="wiring">
           <figure><img src="img/pinout_beacon.jpg" alt="Pins of the beacon without case"><figcaption>Beacon without case</figcaption></figure>
           <figure><img src="img/pinout_waterproof.jpg" alt="Pins of the waterproof beacon"><figcaption>Waterproof beacon (YJ-15044)</figcaption></figure>
+          <figure><img src="img/pinout_holyiot_21011.svg" alt="Pins of the Holyiot 21011"><figcaption>Holyiot 21011 (nRF52810)</figcaption></figure>
         </div></details>
       <div class="row"><div class="row-text"><div class="row-detail">Remove the battery and power the tag from the ST-Link. Flashing erases the chip completely.</div></div></div>`
       : `
@@ -399,7 +406,7 @@
         <div class="row-detail">${est ? `≈ ${est.current < 10 ? est.current.toFixed(1) : Math.round(est.current)} µA on average${t.apple ? ` · Apple every ${t.google ? 2 : 5} s` : ''}${t.google ? ` · Google every ${intervalText(power.googleInterval)}` : ''}` : ''}</div></div>
         <span class="value-big">${est ? esc(lifeText(est.days)) : '–'}</span></div>
       ${pending ? `<div class="callout">${ICON.warn}<div>The tag still sends Google every ${intervalText(t.flashedPower.googleInterval)}. Flash it again to apply ${intervalText(power.googleInterval)} – the keys stay the same.</div></div>` : ''}`;
-      powerFooter = `A rough estimate from typical ${t.hardware === 'nrf52' ? 'nRF52832' : 'nRF51822'} currents and ${Math.round(USABLE_CAPACITY * 100)} % of the nominal capacity. Cold, old cells and the battery's own aging shorten it. Changes take effect with the next flashing.`;
+      powerFooter = `A rough estimate from typical ${t.hardware === 'nrf51' ? 'nRF51822' : st.hardware[t.hardware]} currents and ${Math.round(USABLE_CAPACITY * 100)} % of the nominal capacity. Cold, old cells and the battery's own aging shorten it. Changes take effect with the next flashing.`;
     } else {
       powerBody = `<div class="row"><span class="row-icon neutral">${ICON.battery}</span><div class="row-text"><div class="row-title">Power</div>
         <div class="row-detail">The ESP32 wakes up once a minute, sends briefly and sleeps again. Its interval is fixed, and battery life depends too much on the board to estimate it.</div></div></div>`;
