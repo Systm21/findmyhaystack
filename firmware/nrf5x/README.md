@@ -224,3 +224,23 @@ measurement (or return unavailable), and SDK redistribution terms. WCH CH592
 and Telink TLSR825x are candidate targets only: neither is supported or compiled
 by this change. Before enabling a new platform, independently validate its
 network compatibility and unwanted-tracker protections on owned test hardware.
+
+The shared application also exposes `fmh_app_init()` and `fmh_app_step()`
+via `fmh_app.h`. Build the core with `FMH_EXTERNAL_MAIN` only when a platform
+supplies its own entry point and scheduler. Nordic builds retain their original
+main-loop order and use the same initialization and timing.
+
+The host simulator links the actual application and protocol builders to a
+fake HAL, then patches synthetic fixtures into the executable using the
+existing patcher. It checks blank, Apple-only, multiple Apple keys, Google
+static-only and dual-network configurations, including battery-cache refresh
+and no duplicate work when the tick is absent. It never uses an RF device or
+actual account keys. Run from the repository root with GCC and Python:
+
+```sh
+python studio/tests/test_firmware_app.py
+```
+
+This test is also collected by the existing Studio test job. It does not
+validate rolling EID cryptography, asynchronous vendor callbacks or RF behavior.
+See [WCH port assessment](../wch/README.md) for the next platform's open issues.

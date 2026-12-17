@@ -1,0 +1,104 @@
+/* Host-only simulator: no radio or real credentials. */
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../fmh_app.h"
+#include "../fmh_hal.h"
+#include "../fmdn_eid.h"
+#include "../battery_model.h"
+
+static unsigned calls_init, calls_start, calls_stop, calls_battery, calls_timer;
+static unsigned tick_period;
+static void (*on_tick)(void *);
+static bool is_google, has_addr, has_data, active;
+static int interval;
+static unsigned apple_frames, google_frames;
+
+void init_ble(void) { assert(++calls_init == 1); }
+void stopAdvertisement(void) { assert(calls_init == 1); calls_stop++; active = false; has_addr = has_data = false; }
+void setMacAddress(uint8_t *addr, bool random_static)
+{
+    assert(!active && calls_stop && !has_addr && !has_data);
+    assert(addr != NULL);
+    is_google = random_static;
+    has_addr = true;
+}
+void setAdvertisementData(uint8_t *data, uint8_t len)
+{
+    assert(!active && has_addr && !has_data && data != NULL);
+    assert(len == (is_google ? 29 : 31));
+    has_data = true;
+}
+void startAdvertisement(int ms)
+{
+    assert(!active && has_addr && has_data);
+    assert(calls_stop == ++calls_start);
+    if (is_google) google_frames++; else apple_frames++;
+    interval = ms;
+    active = true;
+}
+void tick_timer_start(uint32_t seconds, void (*handler)(void *))
+{
+    assert(++calls_timer == 1 && handler);
+    tick_period = seconds;
+    on_tick = handler;
+}
+void power_manage(void) { /* external platform owns dispatch */ }
+uint32_t fmh_hal_clock_load(void) { abort(); }
+void fmh_hal_clock_save(uint32_t counter) { (void)counter; abort(); }
+uint8_t fmh_hal_battery_level(void) { calls_battery++; return FMH_BATTERY_UNKNOWN; }
+int fmdn_compute_eid(const uint8_t eik[FMDN_EIK_LENGTH], uint32_t counter, uint8_t eid[FMDN_EID_LENGTH])
+{
+    (void)eik; (void)counter; (void)eid;
+    abort(); /* rolling crypto is tested separately; this harness uses static fixtures only */
+}
+static void step(unsigned count)
+{
+    while (count--) {
+        assert(on_tick);
+        on_tick(NULL);
+        fmh_app_step();
+        unsigned starts = calls_start;
+        fmh_app_step(); /* no pending timer: no duplicate radio work */
+        assert(calls_start == starts);
+    }
+}
+int main(int argc, char **argv)
+{
+    assert(argc == 2);
+    fmh_app_init();
+    fmh_app_step();
+    assert(calls_init == 1);
+    if (!strcmp(argv[1], "blank")) {
+        assert(!active && !calls_start && !calls_stop && !calls_timer && !calls_battery);
+    } else if (!strcmp(argv[1], "apple")) {
+        assert(active && calls_start == 1 && apple_frames == 1 && interval == 5000);
+        assert(calls_timer == 1 && tick_period == 60 && calls_battery == 1);
+        step(1439);
+        assert(calls_start == 1 && calls_battery == 1);
+        step(1);
+        assert(calls_start == 2 && calls_battery == 2);
+    } else if (!strcmp(argv[1], "apple_two")) {
+        assert(active && apple_frames == 1 && tick_period == 60);
+        step(29);
+        assert(apple_frames == 1);
+        step(1);
+        assert(apple_frames == 2 && calls_battery == 1);
+    } else if (!strcmp(argv[1], "google")) {
+        assert(active && google_frames == 1 && interval == 2000);
+        assert(!calls_timer && !calls_battery);
+    } else if (!strcmp(argv[1], "dual")) {
+        assert(active && apple_frames == 1 && interval == 1000);
+        assert(calls_timer == 1 && tick_period == 10 && calls_battery == 1);
+        step(1);
+        assert(google_frames == 1 && is_google && interval == 1000);
+        step(1);
+        assert(apple_frames == 2 && !is_google && interval == 1000);
+    } else {
+        abort();
+    }
+    assert(calls_start == calls_stop);
+    return 0;
+}

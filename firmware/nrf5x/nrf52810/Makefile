@@ -62,7 +62,7 @@ build: $(OUT)/$(FIRMWARE_NAME).bin
 $(BUILD) $(OUT):
 	mkdir -p $@
 
-$(BUILD)/%.o: %.c platform.h ../battery.h ../battery_model.h ../fmh_hal.h Makefile | $(BUILD)
+$(BUILD)/%.o: %.c platform.h ../battery.h ../battery_model.h ../fmh_hal.h ../fmh_app.h Makefile | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/%.o: %.S Makefile | $(BUILD)

@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "fmh_hal.h"
+#include "fmh_app.h"
 #include "openhaystack.h"
 #include "findhub.h"
 #include "fmdn_eid.h"
@@ -280,7 +281,7 @@ static void process_tick(void)
     }
 }
 
-int main(void)
+void fmh_app_init(void)
 {
     uint32_t interval_minutes;
 
@@ -315,10 +316,7 @@ int main(void)
     if (!apple_enabled && !google_enabled)
     {
         /* Nothing patched: stay silent */
-        while (1)
-        {
-            power_manage();
-        }
+        return;
     }
 
     if (apple_enabled)
@@ -363,14 +361,25 @@ int main(void)
 
         tick_timer_start(tick_seconds, tick_handler);
     }
+}
 
+void fmh_app_step(void)
+{
+    if (pending_tick)
+    {
+        pending_tick = false;
+        process_tick();
+    }
+}
+
+#ifndef FMH_EXTERNAL_MAIN
+int main(void)
+{
+    fmh_app_init();
     while (1)
     {
         power_manage();
-        if (pending_tick)
-        {
-            pending_tick = false;
-            process_tick();
-        }
+        fmh_app_step();
     }
 }
+#endif
