@@ -317,3 +317,76 @@ without measurements.
   run. The theoretical benefit depends on sleep duration, wake overhead,
   board leakage and calibration activity. No current figure, life extension,
   or hardware validation has been established.
+
+## BLE laboratory lifecycle qualification (non-location, offline)
+
+The vendor Broadcaster initializes BLE, HAL and the broadcaster role, then
+runs the TMOS task scheduler. Role startup and advertising changes are
+asynchronous. Command acceptance is not evidence that the controller has
+started or stopped advertising. See the pinned
+[example](https://github.com/openwch/ch592/tree/d839fa17492cc62d29eef2d2b7e44a6725a23e32/EVT/EXAM/BLE/Broadcaster)
+and [BLE declarations](https://github.com/openwch/ch592/blob/d839fa17492cc62d29eef2d2b7e44a6725a23e32/EVT/EXAM/BLE/LIB/CH59xBLE_LIB.h).
+
+`wch_ble_lab_state.c` models a single serialized lab session: wait for
+role readiness, request start, verify start, request stop, verify stop.
+A synchronous failure, timeout or inconsistent observation enters a terminal
+fault state; no restart is supported within that session. An apparent
+successful stop is invalidated on late evidence of activity or an SDK
+failure. A terminal fault represents an unknown radio state, not an
+assertion that RF is off. A real harness must impose independent timeouts,
+provide a hardware shutdown/reset mechanism and confirm RF behavior with an
+independent scanner. This pure module issues no requests and has no RF
+implementation, automatic retries, address manipulation, credentials,
+location payloads, or network integration.
+
+`wch_ble_role_observation.c` classifies only the pinned SDK's plain
+advertising-role states. Unknown/error/extended flag combinations are
+rejected. The SDK's WAITING state explicitly permits a later resumption of
+advertising; neither it nor STARTED proves that a stop command completed.
+Consequently the observation module does not automatically advance the
+state machine. Unit tests check the full state/event matrix, invalid
+events/states, normal and terminal paths, and vendor observation values
+including all upper-flag combinations below 4096. CI also compiles both
+modules with WCH GCC12.
+
+### Remaining BLE release gates
+
+- The existing application HAL uses synchronous void-returning functions,
+  whereas the WCH role startup and advertising updates can be asynchronous.
+  Do not simply substitute the WCH API for that HAL. A future adapter must
+  represent operation acceptance, observed completion and errors separately.
+- The role notification contains no request identifier; direct advertising
+  data update uses a separate completion message. The pinned header does not
+  establish a buffer-copy or wrapper-completion contract. Avoid mixing
+  wrapper and direct GAP calls or retrying ambiguous timed-out operations.
+- Any physical diagnostic must use only a fixed, neutral, non-location
+  payload and the board's normal identity in an isolated lab on owned
+  hardware. Verify first initialization, command rejection, unexpected
+  notifications, actual RF start and shutdown, and owner-controlled reset.
+  No Apple/Google network identifiers or keys are used in this exercise.
+- Independently verify owner control, disabling and unwanted-tracker safety
+  behavior (including alerts and audible/visible safeguards as applicable)
+  before any production integration. The current synchronous interfaces and
+  laboratory tests do not establish that these protections are implemented
+  or preserved on CH592. Do not remove or relax them to save power.
+- Qualify board and SDK timing with sleep and calibration intact; all
+  distribution and license checkpoints still apply. No flashable WCH
+  application, network compatibility or measured power improvement is
+  implied by these tests.
+
+### Unchanged vendor Broadcaster compile gate
+
+The external, pinned SDK's three unmodified application/profile translation
+units are compiled and partially linked into a relocatable object.
+`check_ble_example.py` verifies RV32 ELF object type, expected six
+unresolved API references and corresponding exported symbols in the
+vendor's existing BLE archive. It does not link that proprietary archive
+into an executable, demonstrate ABI/runtime compatibility, generate a
+flashable image, or run the vendor example. Temporary outputs are deleted.
+Use the same pinned WCH compiler as the other gates:
+
+```sh
+python3 firmware/wch/check_ble_example.py --sdk-root /path/to/ch592 \
+  --cc /path/to/riscv-wch-elf-gcc --size /path/to/riscv-wch-elf-size \
+  --nm /path/to/riscv-wch-elf-nm
+```

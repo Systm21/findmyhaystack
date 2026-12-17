@@ -75,6 +75,16 @@ jobs:
             firmware/wch/wch_sleep_plan.c firmware/wch/tests/test_wch_sleep_plan.c -o /tmp/fmh-wch-sleep-test
           /tmp/fmh-wch-sleep-test
 
+      - name: Test BLE laboratory lifecycle and pinned SDK observations
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            firmware/wch/wch_ble_lab_state.c firmware/wch/tests/test_wch_ble_lab_state.c -o /tmp/fmh-wch-ble-lab-test
+          /tmp/fmh-wch-ble-lab-test
+          gcc -std=gnu11 -Wall -Wextra -Werror -fsanitize=undefined \
+            -isystem external-ch592-sdk/EVT/EXAM/BLE/LIB \
+            firmware/wch/wch_ble_role_observation.c firmware/wch/tests/test_wch_ble_role_observation.c -o /tmp/fmh-wch-ble-role-test
+          /tmp/fmh-wch-ble-role-test
+
   rv32-core:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -191,3 +201,21 @@ jobs:
             "$nm" -u "/tmp/fmh-wch-SLEEP-$clock.o" | grep -E '[[:space:]]U[[:space:]]+RTC_SetTignTime$'
             "${cc%gcc}size" "/tmp/fmh-wch-sleep-contract-$clock.o" "/tmp/fmh-wch-SLEEP-$clock.o"
           done
+
+      - name: Compile BLE laboratory lifecycle and SDK observation modules
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -c firmware/wch/wch_ble_lab_state.c -o /tmp/fmh-wch-ble-lab.o
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -isystem external-ch592-sdk/EVT/EXAM/BLE/LIB \
+            -c firmware/wch/wch_ble_role_observation.c -o /tmp/fmh-wch-ble-role.o
+          "${cc%gcc}size" /tmp/fmh-wch-ble-lab.o /tmp/fmh-wch-ble-role.o
+
+      - name: Compile unchanged vendor Broadcaster and inspect BLE archive symbols
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          python3 firmware/wch/check_ble_example.py --sdk-root external-ch592-sdk \
+            --cc "$cc" --size "${cc%gcc}size" --nm "${cc%gcc}nm"
