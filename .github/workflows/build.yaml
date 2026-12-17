@@ -9,9 +9,6 @@ permissions:
   contents: write
   packages: write
 
-env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/findmyhaystack
-
 jobs:
   # Every push is built and tested. Docker image, web app and release are only published
   # from main, and only when the number in the file "version" has no release yet.
@@ -40,8 +37,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Set version
-        run: echo "VERSION=$(cat version)" >> $GITHUB_ENV
+      - name: Set version and normalize container image name
+        run: |
+          echo "VERSION=$(cat version)" >> "$GITHUB_ENV"
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/findmyhaystack" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
