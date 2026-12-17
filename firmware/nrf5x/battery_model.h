@@ -17,6 +17,15 @@ static inline uint8_t fmh_battery_percent(uint16_t millivolts)
     return (uint8_t)(((uint32_t)(millivolts - 1800u) * 100u) / 1200u);
 }
 
+/* nRF52 SAADC: single-ended, 12 bits, internal 0.6 V reference, gain 1/6.
+ * Zero is reserved for invalid/unavailable readings. */
+static inline uint16_t fmh_saadc_to_mv(int16_t sample)
+{
+    if (sample <= 0 || sample > 4095)
+        return 0;
+    return (uint16_t)(((uint32_t)sample * 3600u + 2048u) / 4096u);
+}
+
 /* Never advertise battery support for an unavailable reading. Preserve other flags. */
 static inline uint8_t fmh_battery_status(uint8_t status, uint8_t level)
 {

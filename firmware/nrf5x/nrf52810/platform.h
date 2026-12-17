@@ -27,4 +27,7 @@ void power_manage(void);
 /* Calls handler(NULL) from an interrupt every `seconds` seconds. */
 void tick_timer_start(uint32_t seconds, void (*handler)(void *));
 
+/* Optional lab build: measured SoC supply in mV, or 0 on failure. */
+uint16_t battery_supply_mv(void);
+
 #endif

@@ -168,7 +168,24 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: nrf5x-firmware
-          path: firmware/nrf5x/compiled/*.bin
+          path: |
+            firmware/nrf5x/compiled/nrf51_firmware.bin
+            firmware/nrf5x/compiled/nrf52_firmware.bin
+            firmware/nrf5x/compiled/nrf52810_firmware.bin
+          if-no-files-found: error
+      - name: Build experimental nRF52810 variants
+        run: |
+          make -C firmware/nrf5x/nrf52810 NRF5_SDK=/tmp/nRF5_SDK_17.1.0_ddde560 DCDC=1
+          make -C firmware/nrf5x/nrf52810 NRF5_SDK=/tmp/nRF5_SDK_17.1.0_ddde560 BATTERY_MONITOR=1
+          test -s firmware/nrf5x/compiled/nrf52810_firmware_dcdc.bin
+          test -s firmware/nrf5x/compiled/nrf52810_firmware_battery.bin
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nrf52810-experimental-lab-only
+          path: |
+            firmware/nrf5x/compiled/nrf52810_firmware_dcdc.bin
+            firmware/nrf5x/compiled/nrf52810_firmware_battery.bin
+          if-no-files-found: error
 
   firmware-esp32:
     name: Firmware ESP32

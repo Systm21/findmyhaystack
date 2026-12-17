@@ -17,3 +17,16 @@ def test_battery_model(tmp_path):
         check=True,
     )
     subprocess.run([str(executable)], check=True)
+
+@pytest.mark.skipif(shutil.which("gcc") is None, reason="Host C compiler not installed")
+def test_battery_monitor_cache(tmp_path):
+    root = Path(__file__).resolve().parents[2]
+    source = root / "firmware/nrf5x/tests/test_battery_monitor.c"
+    executable = tmp_path / "battery_monitor_test"
+    subprocess.run(
+        ["gcc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic",
+         "-DFMH_NRF52810", "-DFMH_ENABLE_BATTERY_MONITOR=1",
+         str(source), "-o", str(executable)],
+        check=True,
+    )
+    subprocess.run([str(executable)], check=True)

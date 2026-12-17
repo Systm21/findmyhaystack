@@ -4,6 +4,12 @@
 
 int main(void)
 {
+    assert(fmh_saadc_to_mv(-1) == 0);
+    assert(fmh_saadc_to_mv(0) == 0);
+    assert(fmh_saadc_to_mv(2048) == 1800);
+    assert(fmh_saadc_to_mv(3413) == 3000);
+    assert(fmh_saadc_to_mv(4095) == 3599);
+    assert(fmh_saadc_to_mv(4096) == 0);
     assert(fmh_battery_percent(0) == 0);
     assert(fmh_battery_percent(1799) == 0);
     assert(fmh_battery_percent(1800) == 0);

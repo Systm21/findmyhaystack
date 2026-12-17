@@ -14,14 +14,18 @@ SIZE := $(PREFIX)size
 # Optional lab-only image for hardware with a verified DC/DC circuit.
 # Keep separate objects and output so the regular Studio image is never overwritten.
 DCDC ?= 0
-ifeq ($(DCDC),0)
+BATTERY_MONITOR ?= 0
+ifeq ($(DCDC)$(BATTERY_MONITOR),00)
 BUILD := _build
 FIRMWARE_NAME := nrf52810_firmware
-else ifeq ($(DCDC),1)
+else ifeq ($(DCDC)$(BATTERY_MONITOR),10)
 BUILD := _build_dcdc
 FIRMWARE_NAME := nrf52810_firmware_dcdc
+else ifeq ($(DCDC)$(BATTERY_MONITOR),01)
+BUILD := _build_battery
+FIRMWARE_NAME := nrf52810_firmware_battery
 else
-$(error DCDC must be 0 or 1)
+$(error Select at most one experiment: DCDC=1 or BATTERY_MONITOR=1)
 endif
 OUT := ../compiled
 MDK := $(NRF5_SDK)/modules/nrfx/mdk
@@ -32,6 +36,9 @@ APP_START := 0x19000
 SRC := ../main.c ../openhaystack.c ../findhub.c ../fmdn_eid.c platform.c \
        ../third_party/micro-ecc/uECC.c ../third_party/tiny-aes/aes.c \
        $(MDK)/system_nrf52810.c
+ifeq ($(BATTERY_MONITOR),1)
+SRC += battery_monitor.c
+endif
 OBJ := $(addprefix $(BUILD)/,$(notdir $(SRC:.c=.o))) $(BUILD)/gcc_startup_nrf52810.o
 # Only for sources: with VPATH, make would also take ../_build of the other firmware for this one
 vpath %.c . .. ../third_party/micro-ecc ../third_party/tiny-aes $(MDK)
@@ -39,7 +46,7 @@ vpath %.S $(MDK)
 
 FLAGS := -mcpu=cortex-m4 -mthumb -mabi=aapcs -mfloat-abi=soft
 FLAGS += -DFMH_NRF52810 -DNRF52810_XXAA -DNRF52 -DFLOAT_ABI_SOFT -DS112 -DSOFTDEVICE_PRESENT -DNRF_SD_BLE_API_VERSION=7
-FLAGS += -D__HEAP_SIZE=0 -D__STACK_SIZE=4096 -DFMH_ENABLE_DCDC=$(DCDC)
+FLAGS += -D__HEAP_SIZE=0 -D__STACK_SIZE=4096 -DFMH_ENABLE_DCDC=$(DCDC) -DFMH_ENABLE_BATTERY_MONITOR=$(BATTERY_MONITOR)
 # -Wno-attributes: older GCC versions do not know "nonstring" for two-dimensional arrays (main.c)
 CFLAGS := $(FLAGS) -std=gnu99 -Os -g -Wall -Werror -Wno-attributes -ffunction-sections -fdata-sections -fno-strict-aliasing -fshort-enums
 CFLAGS += -I. -I.. -I../third_party/micro-ecc -I../third_party/tiny-aes

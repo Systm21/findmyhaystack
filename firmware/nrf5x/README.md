@@ -149,7 +149,7 @@ The voltage estimate on nRF51 is clamped to 0–100%. The ADC is stopped and
 disabled after a measurement, and a failed measurement is marked unavailable.
 Battery readings are cached across Apple key changes and refreshed at boot and
 on the existing daily battery schedule. The linear estimate is not a
-chemistry-specific state-of-charge measurement. nRF52 still does not claim
+chemistry-specific state-of-charge measurement. The standard nRF52 image still does not claim
 battery measurement support.
 
 The regular nRF52810 build retains its existing power configuration. An
@@ -183,5 +183,30 @@ gcc -std=c99 -Wall -Wextra -Werror -pedantic firmware/nrf5x/tests/test_battery_m
 
 The same test is integrated with the Studio Python test suite when GCC is
 available. Host tests validate calculation and flags, not actual ADC or
-RF behavior. nRF52 voltage measurement needs a separate hardware-specific
-implementation and a check of Nordic SAADC errata before it is enabled.
+RF behavior. The separate experimental nRF52 implementation below needs hardware validation
+and a check of Nordic SAADC errata before it is enabled by default.
+
+### Experimental nRF52810 battery monitor
+
+The separate lab build `BATTERY_MONITOR=1` measures SoC supply voltage through
+the internal SAADC. It is only meaningful on a verified direct-battery board:
+a regulator may hide the actual cell voltage. It uses a single channel, no
+burst/oversampling, bounded waits and a stop/disable sequence. Failed
+conversions remain unknown; it does not pretend to measure battery capacity.
+The voltage conversion is nominal and needs physical calibration/validation.
+
+```sh
+make -C nrf52810 NRF5_SDK=/path/to/nRF5_SDK_17.1.0_ddde560 BATTERY_MONITOR=1
+```
+
+The result is `compiled/nrf52810_firmware_battery.bin`. Test the voltage at
+several points using a current-limited lab supply and multimeter. Check that
+sleep current returns to its baseline after a reading, including across
+temperature and relevant chip revisions. The standard image is unchanged.
+The DC/DC and battery experiments are deliberately separate to isolate their
+effects. CI compiles both and uploads them separately from the Studio/release
+firmware. Do not treat either lab image as a qualified release.
+
+Nordic errata 241 and 276 describe elevated SAADC current involving multiple
+channels; this experiment uses only one channel. Consult the silicon-specific
+errata before approving hardware.
