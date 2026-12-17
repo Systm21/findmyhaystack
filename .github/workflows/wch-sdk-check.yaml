@@ -1,10 +1,17 @@
-name: WCH SDK declaration check
+name: WCH SDK and RV32 compilation check
 
 on:
   push:
     branches: [develop]
     paths:
       - 'firmware/wch/**'
+      - 'firmware/nrf5x/main.c'
+      - 'firmware/nrf5x/fmh*.h'
+      - 'firmware/nrf5x/battery*.h'
+      - 'firmware/nrf5x/findhub.*'
+      - 'firmware/nrf5x/openhaystack.*'
+      - 'firmware/nrf5x/fmdn_eid.*'
+      - 'firmware/nrf5x/third_party/**'
       - '.github/workflows/wch-sdk-check.yaml'
   workflow_dispatch:
 
@@ -30,3 +37,24 @@ jobs:
         run: |
           gcc --version
           python3 firmware/wch/check_sdk.py --sdk-root external-ch592-sdk
+
+  rv32-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install standard RISC-V GCC and embedded C headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf picolibc-riscv64-unknown-elf
+          dpkg-query -W gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf picolibc-riscv64-unknown-elf
+      - name: Compile shared sources for RV32IMAC (relocatable objects only)
+        run: |
+          specs=$(riscv64-unknown-elf-gcc -print-file-name=picolibc.specs)
+          if [ ! -f "$specs" ]; then
+            specs=$(dpkg -L picolibc-riscv64-unknown-elf | grep '/picolibc.specs$' | sed -n '1p')
+          fi
+          test -f "$specs"
+          python3 firmware/wch/check_rv32_core.py --specs "$specs"

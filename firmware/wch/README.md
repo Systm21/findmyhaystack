@@ -71,11 +71,38 @@ python3 firmware/wch/check_sdk.py --sdk-root /path/to/ch592
 The checker rejects a different Git revision or changes to the tracked header.
 For diagnostic use only, `--header-only /path/to/CH59xBLE_LIB.h` checks a
 standalone vendor header without verifying Git provenance. The optional
-`--cc` flag selects a GCC-compatible compiler executable. The CI job runs
-only on WCH-related changes to `develop`; no files from the vendor SDK are
+`--cc` flag selects a GCC-compatible compiler executable. The CI workflow runs
+only on WCH or shared-core changes to `develop`; no files from the vendor SDK are
 uploaded as build artifacts or added to the main release pipeline.
 
 The header-only check passed with host GCC against the header retrieved from
 the pinned SDK revision. This is **not** a RISC-V build: a supported target
 compiler, linker map, SDK example compilation and on-board validation are
 still needed before implementing or enabling a device-specific radio driver.
+
+## RV32 architecture compile gate
+
+CH592 uses a QingKe core implementing RV32IMAC. The independent RV32 job
+uses standard GNU RISC-V GCC on Ubuntu 24.04, with Picolibc headers, rather
+than using a WCH-specific startup or interrupt ABI. The SDK and this toolchain
+are not shipped in the project. CI records actual installed compiler and
+library package versions. See the [Ubuntu cross compiler](https://packages.ubuntu.com/noble/gcc-riscv64-unknown-elf)
+and [Picolibc documentation](https://github.com/picolibc/picolibc/blob/main/doc/using.md).
+
+```sh
+sudo apt-get install gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf picolibc-riscv64-unknown-elf
+python3 firmware/wch/check_rv32_core.py --specs picolibc.specs
+```
+
+If the compiler cannot find the specs by name, supply its installed full
+path (see `dpkg -L picolibc-riscv64-unknown-elf`). With an external embedded GCC
+that already provides C headers, `--cc /path/to/compiler --size /path/to/size`
+can be used without `--specs`.
+
+The script compiles the existing shared application, the protocol builders,
+and the bundled crypto implementation as six RV32 relocatable objects. It
+checks each ELF header for 32-bit RISC-V and prints the object sizes; these
+are not final flash/RAM requirements. No SDK library, linker script, board
+startup, radio driver, or physical device is involved, and no flashable
+artifact is produced. WCH interrupt ABI and link compatibility still require
+WCH-supported compiler and SDK-example validation.
