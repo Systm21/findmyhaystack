@@ -4,10 +4,10 @@
 static uint16_t fake_voltage;
 static unsigned reads;
 
-uint16_t battery_supply_mv(void)
+uint8_t fmh_hal_battery_level(void)
 {
     ++reads;
-    return fake_voltage;
+    return fake_voltage == 0 ? FMH_BATTERY_UNKNOWN : fmh_battery_percent(fake_voltage);
 }
 
 int main(void)

@@ -33,7 +33,7 @@ S112 := $(NRF5_SDK)/components/softdevice/s112
 SOFTDEVICE := $(S112)/hex/s112_nrf52_7.2.0_softdevice.hex
 APP_START := 0x19000
 
-SRC := ../main.c ../openhaystack.c ../findhub.c ../fmdn_eid.c platform.c \
+SRC := ../main.c ../nordic_hal.c ../openhaystack.c ../findhub.c ../fmdn_eid.c platform.c \
        ../third_party/micro-ecc/uECC.c ../third_party/tiny-aes/aes.c \
        $(MDK)/system_nrf52810.c
 ifeq ($(BATTERY_MONITOR),1)
@@ -62,7 +62,7 @@ build: $(OUT)/$(FIRMWARE_NAME).bin
 $(BUILD) $(OUT):
 	mkdir -p $@
 
-$(BUILD)/%.o: %.c platform.h ../battery.h ../battery_model.h Makefile | $(BUILD)
+$(BUILD)/%.o: %.c platform.h ../battery.h ../battery_model.h ../fmh_hal.h Makefile | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/%.o: %.S Makefile | $(BUILD)

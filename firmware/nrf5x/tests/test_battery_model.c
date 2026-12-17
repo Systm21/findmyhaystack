@@ -2,6 +2,11 @@
 #include "../battery_model.h"
 #include "../battery.h"
 
+uint8_t fmh_hal_battery_level(void)
+{
+    return FMH_BATTERY_UNKNOWN;
+}
+
 int main(void)
 {
     assert(fmh_saadc_to_mv(-1) == 0);

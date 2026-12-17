@@ -18,17 +18,11 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef FMH_NRF52810
-#include "nrf52810/platform.h"
-#else
-#include "ble_stack.h"
-#include "app_timer.h"
-#endif
+#include "fmh_hal.h"
 #include "openhaystack.h"
 #include "findhub.h"
 #include "fmdn_eid.h"
 #include "battery.h"
-#include "nrf_soc.h"
 
 /*
  * Advertising intervals if not patched. Google asks for at least one advertisement every 2 seconds. With both
@@ -48,20 +42,6 @@
 #define CLOCK_SAVE_INTERVAL_SECONDS (30 * 60) // how often the Google time counter is saved to flash
 #define MAX_KEYS 50                          // maximum number of Apple keys to rotate through
 #define APPLE_KEY_LENGTH 28
-
-#define APP_TIMER_PRESCALER 0
-#define APP_TIMER_OP_QUEUE_SIZE 4
-
-#if defined(NRF52)
-#define FLASH_PAGE_SIZE 4096
-#else
-#define FLASH_PAGE_SIZE 1024
-#endif
-#define CLOCK_STORE_WORDS (FLASH_PAGE_SIZE / 4)
-
-#ifndef FMH_NRF52810
-APP_TIMER_DEF(m_tick_timer_id);
-#endif
 
 /* Patched data lives in flash. 'const volatile' alone is not enough for every GCC version, so name the section. */
 #define IN_FLASH(name) __attribute__((used, section(".rodata." name)))
@@ -102,13 +82,6 @@ static const volatile char google_eid[FINDHUB_EID_LENGTH] __attribute__((nonstri
 #define CFG_FLAG_GOOGLE_ROLLING 0x01
 static const volatile uint8_t fmh_config[64] __attribute__((aligned(4))) IN_FLASH("fmh_config") = "FMH_CONFIG_V1!!!";
 
-/*
- * Flash page that keeps the Google time counter across resets (battery change). Part of the
- * image, so every flashing starts it empty (0xFF). Values are appended, the page is erased when full.
- */
-static const volatile uint32_t clock_store[CLOCK_STORE_WORDS]
-    __attribute__((aligned(FLASH_PAGE_SIZE))) IN_FLASH("fmh_clock") = {[0 ... CLOCK_STORE_WORDS - 1] = 0xFFFFFFFF};
-
 typedef enum { NETWORK_APPLE, NETWORK_GOOGLE } network_t;
 
 static int last_filled_index = -1;
@@ -137,7 +110,6 @@ static uint32_t seconds_since_clock_save = 0;
 static uint8_t google_eik[FMDN_EIK_LENGTH];
 static volatile uint32_t google_counter = 0;   // seconds since pairing, advanced by the tick timer
 static uint32_t google_counter_window = 0xFFFFFFFF; // rotation window of the current EID
-static uint32_t clock_save_value;               // must stay valid while the SoftDevice writes it
 
 /* Work requested by the tick timer (interrupt context), done in the main loop */
 static volatile bool pending_tick = false;
@@ -226,47 +198,9 @@ static bool update_rolling_eid(void)
     return true;
 }
 
-/* Latest counter value saved in the clock page, 0 if none */
-static uint32_t load_saved_counter(void)
-{
-    uint32_t value = 0;
-    for (int i = 0; i < CLOCK_STORE_WORDS && clock_store[i] != 0xFFFFFFFF; i++)
-    {
-        value = clock_store[i];
-    }
-    return value;
-}
-
-/* Appends the counter to the clock page (asynchronous, done by the SoftDevice) */
-static void save_counter(void)
-{
-    int free_index = -1;
-    for (int i = 0; i < CLOCK_STORE_WORDS; i++)
-    {
-        if (clock_store[i] == 0xFFFFFFFF)
-        {
-            free_index = i;
-            break;
-        }
-    }
-    if (free_index < 0)
-    {
-        /* Page full: erase it now, the next save starts at the beginning */
-        sd_flash_page_erase((uint32_t)clock_store / FLASH_PAGE_SIZE);
-        return;
-    }
-    clock_save_value = google_counter;
-    /* NRF_ERROR_BUSY etc. are ignored: the value is saved again next time */
-    sd_flash_write((uint32_t *)&clock_store[free_index], &clock_save_value, 1);
-}
-
 static void advertise_current_network(void)
 {
-#ifdef FMH_NRF52810
     stopAdvertisement();
-#else
-    sd_ble_gap_adv_stop();
-#endif
 
     if (current_network == NETWORK_GOOGLE)
     {
@@ -292,6 +226,7 @@ static void advertise_current_network(void)
 /* Timer interrupt: only counts, the work is done in the main loop */
 static void tick_handler(void *p_context)
 {
+    (void)p_context;
     google_counter += tick_seconds;
     pending_tick = true;
 }
@@ -329,7 +264,7 @@ static void process_tick(void)
         if (seconds_since_clock_save >= CLOCK_SAVE_INTERVAL_SECONDS)
         {
             seconds_since_clock_save = 0;
-            save_counter();
+            fmh_hal_clock_save(google_counter);
         }
     }
 
@@ -393,7 +328,7 @@ int main(void)
     }
     if (google_rolling)
     {
-        uint32_t saved = load_saved_counter();
+        uint32_t saved = fmh_hal_clock_load();
         uint32_t flashed = cfg_u32(CFG_GOOGLE_COUNTER);
         for (int i = 0; i < FMDN_EIK_LENGTH; i++)
         {
@@ -426,16 +361,7 @@ int main(void)
                            ? cfg_limited(CFG_NETWORK_SWITCH, DEFAULT_NETWORK_SWITCH_SECONDS, MIN_NETWORK_SWITCH_SECONDS, MAX_NETWORK_SWITCH_SECONDS)
                            : IDLE_TICK_INTERVAL_SECONDS;
 
-#ifdef FMH_NRF52810
         tick_timer_start(tick_seconds, tick_handler);
-#else
-        uint32_t err_code;
-        APP_TIMER_INIT(APP_TIMER_PRESCALER, APP_TIMER_OP_QUEUE_SIZE, NULL);
-        err_code = app_timer_create(&m_tick_timer_id, APP_TIMER_MODE_REPEATED, tick_handler);
-        APP_ERROR_CHECK(err_code);
-        err_code = app_timer_start(m_tick_timer_id, APP_TIMER_TICKS(tick_seconds * 1000, APP_TIMER_PRESCALER), NULL);
-        APP_ERROR_CHECK(err_code);
-#endif
     }
 
     while (1)
