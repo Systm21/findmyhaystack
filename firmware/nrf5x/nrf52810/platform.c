@@ -93,6 +93,10 @@ void init_ble(void)
     ble_cfg_t cfg;
 
     CHECK(sd_softdevice_enable(&clock, softdevice_fault));
+#if defined(FMH_ENABLE_DCDC) && FMH_ENABLE_DCDC
+    /* Only built for boards whose external DC/DC components have been verified. */
+    CHECK(sd_power_dcdc_mode_set(NRF_POWER_DCDC_ENABLE));
+#endif
     CHECK(sd_nvic_SetPriority(SD_EVT_IRQn, APP_IRQ_PRIORITY));
     CHECK(sd_nvic_EnableIRQ(SD_EVT_IRQn));
 

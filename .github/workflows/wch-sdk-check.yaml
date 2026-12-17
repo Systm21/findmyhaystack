@@ -1,0 +1,221 @@
+name: WCH SDK and RV32 compilation check
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'firmware/wch/**'
+      - 'firmware/nrf5x/main.c'
+      - 'firmware/nrf5x/fmh*.h'
+      - 'firmware/nrf5x/battery*.h'
+      - 'firmware/nrf5x/findhub.*'
+      - 'firmware/nrf5x/openhaystack.*'
+      - 'firmware/nrf5x/fmdn_eid.*'
+      - 'firmware/nrf5x/third_party/**'
+      - '.github/workflows/wch-sdk-check.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ch592-header:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch pinned external CH592 SDK
+        uses: actions/checkout@v7
+        with:
+          repository: openwch/ch592
+          ref: d839fa17492cc62d29eef2d2b7e44a6725a23e32
+          path: external-ch592-sdk
+          persist-credentials: false
+      - name: Check declarations only (no link or flash)
+        run: |
+          gcc --version
+          python3 firmware/wch/check_sdk.py --sdk-root external-ch592-sdk
+      - name: Simulate CH592 timer calls and errors
+        run: |
+          sdk=external-ch592-sdk/EVT/EXAM/BLE/LIB
+          gcc -std=gnu11 -Wall -Wextra -Werror -fsanitize=undefined -isystem "$sdk" \
+            firmware/wch/wch_timer.c firmware/wch/tests/test_wch_timer.c -o /tmp/fmh-wch-timer-test
+          for scenario in normal one_second two_seconds ten_seconds registration_failure start_failure stop_failure clear_failure; do
+            /tmp/fmh-wch-timer-test "$scenario"
+            echo "PASS $scenario"
+          done
+      - name: Simulate CH592 journal and DataFlash backend
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            firmware/wch/wch_journal.c firmware/wch/tests/test_wch_journal.c -o /tmp/fmh-wch-journal-test
+          /tmp/fmh-wch-journal-test
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            firmware/wch/tests/test_wch_dataflash_ranges.c -o /tmp/fmh-wch-ranges-test
+          /tmp/fmh-wch-ranges-test
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            -I firmware/wch/tests/fake_sdk firmware/wch/wch_dataflash.c firmware/wch/wch_journal.c \
+            firmware/wch/tests/test_wch_dataflash_backend.c -o /tmp/fmh-wch-dataflash-test
+          /tmp/fmh-wch-dataflash-test
+
+      - name: Simulate CH592 battery calibration and lab ADC control flow
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            firmware/wch/wch_battery.c firmware/wch/tests/test_wch_battery.c -o /tmp/fmh-wch-battery-test
+          /tmp/fmh-wch-battery-test
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            -I firmware/wch/tests/fake_sdk firmware/wch/wch_battery_lab.c \
+            firmware/wch/tests/test_wch_battery_lab.c -o /tmp/fmh-wch-battery-lab-test
+          /tmp/fmh-wch-battery-lab-test
+
+      - name: Test RTC sleep scheduling and rollover
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            firmware/wch/wch_sleep_plan.c firmware/wch/tests/test_wch_sleep_plan.c -o /tmp/fmh-wch-sleep-test
+          /tmp/fmh-wch-sleep-test
+
+      - name: Test BLE laboratory lifecycle and pinned SDK observations
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            firmware/wch/wch_ble_lab_state.c firmware/wch/tests/test_wch_ble_lab_state.c -o /tmp/fmh-wch-ble-lab-test
+          /tmp/fmh-wch-ble-lab-test
+          gcc -std=gnu11 -Wall -Wextra -Werror -fsanitize=undefined \
+            -isystem external-ch592-sdk/EVT/EXAM/BLE/LIB \
+            firmware/wch/wch_ble_role_observation.c firmware/wch/tests/test_wch_ble_role_observation.c -o /tmp/fmh-wch-ble-role-test
+          /tmp/fmh-wch-ble-role-test
+
+  rv32-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install standard RISC-V GCC and embedded C headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf picolibc-riscv64-unknown-elf
+          dpkg-query -W gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf picolibc-riscv64-unknown-elf
+      - name: Compile shared sources for RV32IMAC (relocatable objects only)
+        run: |
+          specs=$(riscv64-unknown-elf-gcc -print-file-name=picolibc.specs)
+          if [ ! -f "$specs" ]; then
+            specs=$(dpkg -L picolibc-riscv64-unknown-elf | grep '/picolibc.specs$' | sed -n '1p')
+          fi
+          test -f "$specs"
+          python3 firmware/wch/check_rv32_core.py --specs "$specs"
+
+  ch592-vendor-example:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch pinned external CH592 SDK
+        uses: actions/checkout@v7
+        with:
+          repository: openwch/ch592
+          ref: d839fa17492cc62d29eef2d2b7e44a6725a23e32
+          path: external-ch592-sdk
+          persist-credentials: false
+      - name: Fetch pinned Community-PIO WCH GCC12 package
+        uses: actions/checkout@v7
+        with:
+          repository: Community-PIO-CH32V/toolchain-riscv-linux
+          ref: fde267fb356efc11dee4c48ea58a1fd6dc787603
+          path: external-wch-toolchain
+          persist-credentials: false
+          lfs: true
+      - name: Compile/link the non-network manufacturer example
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          if [ -z "$cc" ] || [ ! -x "$cc" ]; then
+            echo 'Expected WCH GCC12 compiler not found; installed compiler candidates:'
+            find external-wch-toolchain -name '*-gcc' -print
+            exit 1
+          fi
+          size="${cc%gcc}size"
+          test -x "$size"
+          echo "Compiler: $cc"
+          python3 firmware/wch/check_vendor_example.py --sdk-root external-ch592-sdk --cc "$cc" --size "$size"
+
+      - name: Compile experimental timer adapter with WCH GCC
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -isystem external-ch592-sdk/EVT/EXAM/BLE/LIB -c firmware/wch/wch_timer.c -o /tmp/fmh-wch-timer.o
+          "${cc%gcc}size" /tmp/fmh-wch-timer.o
+
+      - name: Compile experimental DataFlash and journal adapters with WCH GCC
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          sdk=external-ch592-sdk/EVT/EXAM
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -isystem "$sdk/BLE/HAL/include" -isystem "$sdk/BLE/LIB" \
+            -isystem "$sdk/SRC/StdPeriphDriver/inc" -isystem "$sdk/SRC/RVMSIS" \
+            -c firmware/wch/wch_dataflash.c -o /tmp/fmh-wch-dataflash.o
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -c firmware/wch/wch_journal.c -o /tmp/fmh-wch-journal.o
+          "${cc%gcc}size" /tmp/fmh-wch-dataflash.o /tmp/fmh-wch-journal.o
+
+      - name: Compile experimental battery modules with WCH GCC
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          sdk=external-ch592-sdk/EVT/EXAM
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -isystem "$sdk/SRC/StdPeriphDriver/inc" -isystem "$sdk/SRC/RVMSIS" \
+            -c firmware/wch/wch_battery_lab.c -o /tmp/fmh-wch-battery-lab.o
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -c firmware/wch/wch_battery.c -o /tmp/fmh-wch-battery.o
+          "${cc%gcc}size" /tmp/fmh-wch-battery-lab.o /tmp/fmh-wch-battery.o
+
+      - name: Qualify SDK sleep-enabled configuration and compile vendor sleep path
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          nm="${cc%gcc}nm"
+          test -x "$nm"
+          sdk=external-ch592-sdk/EVT/EXAM
+          flags=(-march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os
+            -Werror=attributes -Werror=implicit-function-declaration -DHAL_SLEEP=1 -DDEBUG=0
+            -isystem "$sdk/BLE/HAL/include" -isystem "$sdk/BLE/LIB"
+            -isystem "$sdk/SRC/StdPeriphDriver/inc" -isystem "$sdk/SRC/RVMSIS")
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -c firmware/wch/wch_sleep_plan.c -o /tmp/fmh-wch-sleep-plan.o
+          for clock in 0 1; do
+            echo "Compile-only sleep profile CLK_OSC32K=$clock"
+            "$cc" "${flags[@]}" -DCLK_OSC32K="$clock" -c firmware/wch/wch_sleep_contract.c -o "/tmp/fmh-wch-sleep-contract-$clock.o"
+            for module in SLEEP RTC MCU; do
+              "$cc" "${flags[@]}" -DCLK_OSC32K="$clock" -c "$sdk/BLE/HAL/$module.c" -o "/tmp/fmh-wch-$module-$clock.o"
+            done
+            "$cc" "${flags[@]}" -DCLK_OSC32K="$clock" -c "$sdk/SRC/StdPeriphDriver/CH59x_pwr.c" -o "/tmp/fmh-wch-pwr-$clock.o"
+            # Ensure the enabled preprocessor path was actually selected.
+            "$nm" -u "/tmp/fmh-wch-MCU-$clock.o" | grep -E '[[:space:]]U[[:space:]]+CH59x_LowPower$'
+            "$nm" -u "/tmp/fmh-wch-MCU-$clock.o" | grep -E '[[:space:]]U[[:space:]]+HAL_SleepInit$'
+            "$nm" -u "/tmp/fmh-wch-SLEEP-$clock.o" | grep -E '[[:space:]]U[[:space:]]+LowPower_Sleep$'
+            "$nm" -u "/tmp/fmh-wch-SLEEP-$clock.o" | grep -E '[[:space:]]U[[:space:]]+RTC_SetTignTime$'
+            "${cc%gcc}size" "/tmp/fmh-wch-sleep-contract-$clock.o" "/tmp/fmh-wch-SLEEP-$clock.o"
+          done
+
+      - name: Compile BLE laboratory lifecycle and SDK observation modules
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -c firmware/wch/wch_ble_lab_state.c -o /tmp/fmh-wch-ble-lab.o
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -isystem external-ch592-sdk/EVT/EXAM/BLE/LIB \
+            -c firmware/wch/wch_ble_role_observation.c -o /tmp/fmh-wch-ble-role.o
+          "${cc%gcc}size" /tmp/fmh-wch-ble-lab.o /tmp/fmh-wch-ble-role.o
+
+      - name: Compile unchanged vendor Broadcaster and inspect BLE archive symbols
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          python3 firmware/wch/check_ble_example.py --sdk-root external-ch592-sdk \
+            --cc "$cc" --size "${cc%gcc}size" --nm "${cc%gcc}nm"

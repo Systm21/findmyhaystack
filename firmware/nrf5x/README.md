@@ -142,3 +142,105 @@ make -C nrf52810 NRF5_SDK=/path/to/nRF5_SDK_17.1.0_ddde560
 
 Besides the test on a real tag, it was tested in [Renode](https://renode.io/) with 192 kB of flash and 24 kB of RAM: start, all three advertising channels,
 switching between the networks, key changes, rolling Google IDs (compared with the Python reference) and saving the clock to flash.
+
+### Development branch: battery reliability and experimental power build
+
+The voltage estimate on nRF51 is clamped to 0–100%. The ADC is stopped and
+disabled after a measurement, and a failed measurement is marked unavailable.
+Battery readings are cached across Apple key changes and refreshed at boot and
+on the existing daily battery schedule. The linear estimate is not a
+chemistry-specific state-of-charge measurement. The standard nRF52 image still does not claim
+battery measurement support.
+
+The regular nRF52810 build retains its existing power configuration. An
+**experimental**, explicitly selected DC/DC build is available for lab testing
+only on boards whose schematic and assembled external DC/DC circuit have been
+verified against the Nordic reference design. Chip identity alone does not
+prove that the board supports this mode.
+
+```sh
+make -C nrf52810 NRF5_SDK=/path/to/nRF5_SDK_17.1.0_ddde560 DCDC=1
+```
+
+This uses separate build objects and writes
+`compiled/nrf52810_firmware_dcdc.bin`, leaving the standard Studio image
+unchanged. Do not select or distribute this variant for an unknown board.
+It is not a qualified release or a measured claim of longer battery life.
+
+Before accepting the experimental image, compare the ordinary and experimental
+images on the same board at the same supply voltage, transmit power and
+existing network settings. Record average current and peak current, verify
+operation at low supply voltage, and use only your own test tags. Check that
+existing network compatibility and unwanted-tracker protections have not
+regressed. Keep the original working image for recovery.
+
+Run the portable battery-model test from the repository root:
+
+```sh
+gcc -std=c99 -Wall -Wextra -Werror -pedantic firmware/nrf5x/tests/test_battery_model.c -o /tmp/fmh-battery-test
+/tmp/fmh-battery-test
+```
+
+The same test is integrated with the Studio Python test suite when GCC is
+available. Host tests validate calculation and flags, not actual ADC or
+RF behavior. The separate experimental nRF52 implementation below needs hardware validation
+and a check of Nordic SAADC errata before it is enabled by default.
+
+### Experimental nRF52810 battery monitor
+
+The separate lab build `BATTERY_MONITOR=1` measures SoC supply voltage through
+the internal SAADC. It is only meaningful on a verified direct-battery board:
+a regulator may hide the actual cell voltage. It uses a single channel, no
+burst/oversampling, bounded waits and a stop/disable sequence. Failed
+conversions remain unknown; it does not pretend to measure battery capacity.
+The voltage conversion is nominal and needs physical calibration/validation.
+
+```sh
+make -C nrf52810 NRF5_SDK=/path/to/nRF5_SDK_17.1.0_ddde560 BATTERY_MONITOR=1
+```
+
+The result is `compiled/nrf52810_firmware_battery.bin`. Test the voltage at
+several points using a current-limited lab supply and multimeter. Check that
+sleep current returns to its baseline after a reading, including across
+temperature and relevant chip revisions. The standard image is unchanged.
+The DC/DC and battery experiments are deliberately separate to isolate their
+effects. CI compiles both and uploads them separately from the Studio/release
+firmware. Do not treat either lab image as a qualified release.
+
+Nordic errata 241 and 276 describe elevated SAADC current involving multiple
+channels; this experiment uses only one channel. Consult the silicon-specific
+errata before approving hardware.
+
+### Portable platform boundary (development)
+
+The application now depends on `fmh_hal.h`, rather than the Nordic SDK.
+`nordic_hal.c` owns the existing flash page, legacy SDK timer and battery
+provider. The two existing Nordic radio drivers implement the same contract.
+The existing keys/config marker layout and advertising schedules are unchanged.
+
+A new port must implement the platform interface and validate the target's
+radio stack, sleep and clock behavior, persistent storage, safe battery
+measurement (or return unavailable), and SDK redistribution terms. WCH CH592
+and Telink TLSR825x are candidate targets only: neither is supported or compiled
+by this change. Before enabling a new platform, independently validate its
+network compatibility and unwanted-tracker protections on owned test hardware.
+
+The shared application also exposes `fmh_app_init()` and `fmh_app_step()`
+via `fmh_app.h`. Build the core with `FMH_EXTERNAL_MAIN` only when a platform
+supplies its own entry point and scheduler. Nordic builds retain their original
+main-loop order and use the same initialization and timing.
+
+The host simulator links the actual application and protocol builders to a
+fake HAL, then patches synthetic fixtures into the executable using the
+existing patcher. It checks blank, Apple-only, multiple Apple keys, Google
+static-only and dual-network configurations, including battery-cache refresh
+and no duplicate work when the tick is absent. It never uses an RF device or
+actual account keys. Run from the repository root with GCC and Python:
+
+```sh
+python studio/tests/test_firmware_app.py
+```
+
+This test is also collected by the existing Studio test job. It does not
+validate rolling EID cryptography, asynchronous vendor callbacks or RF behavior.
+See [WCH port assessment](../wch/README.md) for the next platform's open issues.
