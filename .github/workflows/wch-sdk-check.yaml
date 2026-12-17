@@ -83,8 +83,13 @@ jobs:
           lfs: true
       - name: Compile/link the non-network manufacturer example
         run: |
-          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-none-*-gcc' -print -quit)
-          test -n "$cc" && test -x "$cc"
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          if [ -z "$cc" ] || [ ! -x "$cc" ]; then
+            echo 'Expected WCH GCC12 compiler not found; installed compiler candidates:'
+            find external-wch-toolchain -name '*-gcc' -print
+            exit 1
+          fi
           size="${cc%gcc}size"
           test -x "$size"
+          echo "Compiler: $cc"
           python3 firmware/wch/check_vendor_example.py --sdk-root external-ch592-sdk --cc "$cc" --size "$size"

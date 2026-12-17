@@ -128,8 +128,8 @@ and the same pinned external SDK checkout:
 ```sh
 python3 firmware/wch/check_vendor_example.py \
   --sdk-root /path/to/ch592 \
-  --cc /path/to/riscv-none-elf-gcc \
-  --size /path/to/riscv-none-elf-size
+  --cc /path/to/riscv-wch-elf-gcc \
+  --size /path/to/riscv-wch-elf-size
 ```
 
 This is a minimal command-line reconstruction of the reference project's
