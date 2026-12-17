@@ -138,3 +138,26 @@ base RV32IMAC instruction set plus CSR/fence instructions and does not
 select optional WCH instruction extensions. It retains the fast interrupt
 ABI. Build success is only a compiler/linker interoperability checkpoint;
 no device startup, power measurement or network compatibility is implied.
+
+## Experimental TMOS timer driver
+
+`wch_timer.c` implements the first independent WCH task-context service.
+It registers a single TMOS task after SDK initialization, checks the vendor
+625-microsecond timer unit at compile time, and accepts only whole seconds
+within the existing application's 1–60 second timer range. It uses a
+periodic SDK task rather than software polling; actual sleep current and
+clock accuracy remain unmeasured. Registration and start/stop failures are
+returned to the caller. A terminal stop or failure invalidates the callback
+and prevents restart during that boot; a delayed event therefore cannot
+invoke application work using a new callback. No BLE or power-register
+changes are made by this driver.
+
+The host simulator links the actual implementation against mocked TMOS
+functions with the pinned SDK declarations. It exercises valid periods,
+invalid arguments, duplicate start/registration, message handling, SDK
+failures and delayed events after stop. CI also compiles the timer adapter
+with WCH GCC12. These checks do not prove actual TMOS timing, handling of
+coalesced scheduler events, wake/sleep semantics or return values on hardware.
+A physical SDK-initialized CH592 test is required before connecting this
+service to `fmh_app_init()` or using it to advertise. Battery readings will
+remain unknown until board-specific hardware measurements are validated.

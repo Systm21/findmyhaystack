@@ -37,6 +37,15 @@ jobs:
         run: |
           gcc --version
           python3 firmware/wch/check_sdk.py --sdk-root external-ch592-sdk
+      - name: Simulate CH592 timer calls and errors
+        run: |
+          sdk=external-ch592-sdk/EVT/EXAM/BLE/LIB
+          gcc -std=gnu11 -Wall -Wextra -Werror -fsanitize=undefined -isystem "$sdk" \
+            firmware/wch/wch_timer.c firmware/wch/tests/test_wch_timer.c -o /tmp/fmh-wch-timer-test
+          for scenario in normal one_second two_seconds ten_seconds registration_failure start_failure stop_failure clear_failure; do
+            /tmp/fmh-wch-timer-test "$scenario"
+            echo "PASS $scenario"
+          done
 
   rv32-core:
     runs-on: ubuntu-24.04
@@ -93,3 +102,11 @@ jobs:
           test -x "$size"
           echo "Compiler: $cc"
           python3 firmware/wch/check_vendor_example.py --sdk-root external-ch592-sdk --cc "$cc" --size "$size"
+
+      - name: Compile experimental timer adapter with WCH GCC
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -isystem external-ch592-sdk/EVT/EXAM/BLE/LIB -c firmware/wch/wch_timer.c -o /tmp/fmh-wch-timer.o
+          "${cc%gcc}size" /tmp/fmh-wch-timer.o
