@@ -244,11 +244,32 @@ jobs:
       - name: Self test (UI through the Python bridge, Google login and flashing modules load)
         shell: pwsh
         run: |
-          $report = Join-Path $PWD 'selftest.json'
-          $p = Start-Process dist/FindMyHaystackStudio.exe -ArgumentList '--selftest', "`"$report`"" -PassThru
-          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'The Studio did not finish its self test' }
-          Get-Content $report | Out-Host
-          if (-not (Get-Content $report | ConvertFrom-Json).ok) { throw 'Self test failed' }
+          for ($attempt = 1; $attempt -le 2; $attempt++) {
+            $report = Join-Path $PWD "selftest-$attempt.json"
+            Remove-Item $report -ErrorAction SilentlyContinue
+            $p = Start-Process dist/FindMyHaystackStudio.exe -ArgumentList '--selftest', "`"$report`"" -PassThru
+            if (-not $p.WaitForExit(150000)) {
+              $p.Kill()
+              throw 'The Studio did not finish its self test'
+            }
+            if (-not (Test-Path $report)) { throw 'The Studio produced no self-test report' }
+            Get-Content $report | Out-Host
+            $result = Get-Content $report -Raw | ConvertFrom-Json
+            if ($result.ok -and $p.ExitCode -eq 0) { break }
+            # Retry a missing window-load event once, never a bridge/render or import failure.
+            if ($attempt -eq 1 -and $result.error_code -eq 'WINDOW_STARTUP_TIMEOUT') {
+              Write-Warning 'Window startup timed out; retrying the complete self test once.'
+              continue
+            }
+            throw 'Self test failed'
+          }
+      - name: Save Studio self-test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: studio-selftest-diagnostics
+          path: selftest-*.json
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: studio-windows

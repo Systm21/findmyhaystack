@@ -10,7 +10,6 @@ The Windows build (FindMyHaystackStudio.exe) is made by GitHub Actions with PyIn
 import json
 import os
 import sys
-import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -44,28 +43,34 @@ import webview  # noqa: E402
 
 from fmh_studio import paths  # noqa: E402
 from fmh_studio.api import Api  # noqa: E402
+from fmh_studio.selftest import StartupTimeout, RenderTimeout, wait_for_ui  # noqa: E402
 
 
 def _selftest(window, report):
     """--selftest: waits until the UI has rendered through the Python bridge, reports, closes."""
-    result = {'ok': False}
-    imports = _check_imports()
+    result = {'ok': False, 'imports': {}}
     try:
-        for _ in range(60):
-            time.sleep(0.5)
-            state = window.evaluate_js(
-                "JSON.stringify({brand: document.querySelector('.brand-name')?.textContent,"
-                " view: document.querySelector('.page-title, .hero h1')?.textContent,"
-                " version: document.getElementById('version')?.textContent})")
-            state = json.loads(state) if state else {}
-            if state.get('version'):
-                result = {'ok': all(v == 'ok' for v in imports.values()), **state}
-                break
+        imports = _check_imports()
+        result['imports'] = imports
+        if not all(v == 'ok' for v in imports.values()):
+            result.update(error_code='RUNTIME_IMPORT', error='Runtime import check failed')
+        else:
+            state = wait_for_ui(window)
+            result.update(state, ok=True)
+    except StartupTimeout as e:
+        result.update(error_code='WINDOW_STARTUP_TIMEOUT', error=str(e))
+    except RenderTimeout as e:
+        result.update(error_code='UI_RENDER_TIMEOUT', error=str(e))
     except Exception as e:
-        result = {'ok': False, 'error': str(e)}
-    result['imports'] = imports
+        result.update(error_code='SELFTEST_EXCEPTION', error=f'{type(e).__name__}: {e}')
+    result['window_shown'] = window.events.shown.is_set()
+    result['window_loaded'] = window.events.loaded.is_set()
     with open(report, 'w', encoding='utf-8') as f:
         json.dump(result, f, indent=1)
+    # Only the explicitly requested test process may be terminated if there
+    # is no usable window to close. The report has already been flushed.
+    if not result['window_shown']:
+        os._exit(1)
     window.destroy()
 
 
