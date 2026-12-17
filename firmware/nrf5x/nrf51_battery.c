@@ -44,13 +44,12 @@
 *  qualification listings, this section of source code must not be modified.
 */
 #include "nrf51_battery.h"
+#include "battery_model.h"
 
 
 #define INVALID_BATTERY_LEVEL 255
 
 
-#define BATTERY_VOLTAGE_MIN 1800.0
-#define BATTERY_VOLTAGE_MAX 3000.0
 
 
 /**@brief Function for handling the Connect event.
@@ -92,27 +91,31 @@ uint16_t battery_voltage_get (void)
   NRF_ADC->EVENTS_END = 0;	// Stop any running conversions.
   NRF_ADC->TASKS_START = 1;
 
-  while (!NRF_ADC->EVENTS_END);
+  // A failed conversion must not leave the application spinning indefinitely.
+  uint32_t remaining = 100000u;
+  while (!NRF_ADC->EVENTS_END && remaining != 0u) {
+    --remaining;
+  }
 
-  uint16_t vbg_in_mv = 1200;
-  uint8_t adc_max = 255;
-  uint16_t vbat_current_in_mv = (NRF_ADC->RESULT * 3 * vbg_in_mv) / adc_max;
+  uint16_t vbat_current_in_mv = NRF_ADC->EVENTS_END
+      ? (uint16_t)(((uint32_t)NRF_ADC->RESULT * 3600u) / 255u) : 0u;
 
   NRF_ADC->EVENTS_END = 0;
   NRF_ADC->TASKS_STOP = 1;
-    
+  NRF_ADC->ENABLE = ADC_ENABLE_ENABLE_Disabled;
+
   return vbat_current_in_mv;
 }
 
 uint8_t level_get(uint16_t voltage){
-  return (uint8_t) ((voltage -
-		     BATTERY_VOLTAGE_MIN) / (BATTERY_VOLTAGE_MAX -
-					     BATTERY_VOLTAGE_MIN) * 100.0);
+  return fmh_battery_percent(voltage);
 }
 
 uint8_t get_current_level(void){
-  return level_get(battery_voltage_get());
+  uint16_t voltage = battery_voltage_get();
+  return voltage == 0u ? FMH_BATTERY_UNKNOWN : level_get(voltage);
 }
+
 
 void on_authorize(ble_bas_t * p_bas, ble_evt_t * p_ble_evt) {
     uint8_t * data = NULL;

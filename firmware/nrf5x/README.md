@@ -142,3 +142,46 @@ make -C nrf52810 NRF5_SDK=/path/to/nRF5_SDK_17.1.0_ddde560
 
 Besides the test on a real tag, it was tested in [Renode](https://renode.io/) with 192 kB of flash and 24 kB of RAM: start, all three advertising channels,
 switching between the networks, key changes, rolling Google IDs (compared with the Python reference) and saving the clock to flash.
+
+### Development branch: battery reliability and experimental power build
+
+The voltage estimate on nRF51 is clamped to 0–100%. The ADC is stopped and
+disabled after a measurement, and a failed measurement is marked unavailable.
+Battery readings are cached across Apple key changes and refreshed at boot and
+on the existing daily battery schedule. The linear estimate is not a
+chemistry-specific state-of-charge measurement. nRF52 still does not claim
+battery measurement support.
+
+The regular nRF52810 build retains its existing power configuration. An
+**experimental**, explicitly selected DC/DC build is available for lab testing
+only on boards whose schematic and assembled external DC/DC circuit have been
+verified against the Nordic reference design. Chip identity alone does not
+prove that the board supports this mode.
+
+```sh
+make -C nrf52810 NRF5_SDK=/path/to/nRF5_SDK_17.1.0_ddde560 DCDC=1
+```
+
+This uses separate build objects and writes
+`compiled/nrf52810_firmware_dcdc.bin`, leaving the standard Studio image
+unchanged. Do not select or distribute this variant for an unknown board.
+It is not a qualified release or a measured claim of longer battery life.
+
+Before accepting the experimental image, compare the ordinary and experimental
+images on the same board at the same supply voltage, transmit power and
+existing network settings. Record average current and peak current, verify
+operation at low supply voltage, and use only your own test tags. Check that
+existing network compatibility and unwanted-tracker protections have not
+regressed. Keep the original working image for recovery.
+
+Run the portable battery-model test from the repository root:
+
+```sh
+gcc -std=c99 -Wall -Wextra -Werror -pedantic firmware/nrf5x/tests/test_battery_model.c -o /tmp/fmh-battery-test
+/tmp/fmh-battery-test
+```
+
+The same test is integrated with the Studio Python test suite when GCC is
+available. Host tests validate calculation and flags, not actual ADC or
+RF behavior. nRF52 voltage measurement needs a separate hardware-specific
+implementation and a check of Nordic SAADC errata before it is enabled.

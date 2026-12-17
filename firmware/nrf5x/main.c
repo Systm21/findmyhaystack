@@ -315,6 +315,7 @@ static void process_tick(void)
     if (apple_enabled && seconds_since_battery_update >= BATTERY_UPDATE_INTERVAL_HOURS * 3600)
     {
         seconds_since_battery_update = 0;
+        refreshBatteryLevel();
         updateBatteryLevel(apple_adv);
         changed = true;
     }
@@ -387,6 +388,7 @@ int main(void)
 
     if (apple_enabled)
     {
+        refreshBatteryLevel();
         prepare_apple_key();
     }
     if (google_rolling)
