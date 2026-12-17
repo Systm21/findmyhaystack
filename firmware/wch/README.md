@@ -194,3 +194,59 @@ behavior, brownout recovery, wake energy and endurance are not measured.
 Do not enable it as a production store or choose fixed addresses until the
 board's reserved memory map and real interruption tests are verified.
 Battery monitoring remains unavailable pending board and ADC calibration.
+
+## Experimental battery measurement (standalone laboratory only)
+
+The pinned CH592 SDK exposes an internal VBAT channel, initialized by
+`ADC_InterBATSampInit()` with a -12 dB gain. The ADC is 12-bit. The SDK
+also uses the same ADC for internal temperature measurement in its BLE HAL
+(`MCU.c`). Its single-conversion and rough-calibration functions wait on
+START without a timeout. See the pinned
+[ADC implementation](https://github.com/openwch/ch592/blob/d839fa17492cc62d29eef2d2b7e44a6725a23e32/EVT/EXAM/SRC/StdPeriphDriver/CH59x_adc.c)
+and [BLE HAL](https://github.com/openwch/ch592/blob/d839fa17492cc62d29eef2d2b7e44a6725a23e32/EVT/EXAM/BLE/HAL/MCU.c).
+
+`wch_battery_lab.c` provides a one-shot raw measurement for an isolated
+non-BLE bench harness only. The caller must exclusively own the ADC and
+touch-key peripheral, disable the ADC interrupt, configure clocks, and
+provide a bounded, experimentally validated settling-delay callback.
+The routine rejects an already-powered ADC, active conversions, pending
+results, DMA/interrupt enables and active touch-key configurations. It
+discards the first conversion, collects five samples, limits each conversion
+to 4096 polls (not a calibrated time), and restores the original ADC
+channel, gain and powered-down configuration on success and failure.
+No timer, continuous conversion, application wiring or battery reporting is
+enabled. No safe BLE coexistence is asserted. The simulated register tests
+check software paths, not hardware flag semantics or timeout recovery.
+
+`wch_battery.c` independently converts five raw counts into millivolts
+using a two-point board-specific calibration, rejects clipping, extrapolation,
+unstable readings and invalid calibration, and uses the median to reduce
+small fluctuations. The example calibration in the unit test is synthetic,
+not a WCH factory transfer function. Do not equate this voltage with cell
+voltage if the ADC senses a regulated rail. No state-of-charge curve is
+assumed; the actual tracker battery field remains unknown.
+
+### Bench procedure before enabling battery support
+
+1. Establish the exact CH592 variant, power circuit and allowable supply range
+   from the board schematic and variant data sheet. Confirm what the internal
+   VBAT path measures; use an independent voltmeter at the relevant node.
+2. In an isolated harness with no initialized BLE stack, acquire repeat raw
+   counts with a stable bench supply at two safe voltage points bracketing the
+   intended range, and record the measured voltages. Determine settling time
+   and spread threshold empirically. Verify at several intermediate voltages,
+   temperatures and on more than one device. Set a documented error limit and
+   reject calibration if validation fails. Do not extrapolate or use a
+   regulated rail as a cell-voltage reading.
+3. Use a current profiler to compare baseline sleep current, ADC wake peak,
+   integrated charge per measurement, and current after both success and
+   forced failure. Verify that the peripheral actually powers down.
+4. Calculate measurement overhead as charge per measurement divided by the
+   interval; select a schedule only after measuring the real current and
+   availability requirements. Test BLE timing, temperature compensation and
+   ADC arbitration separately before enabling any production measurement.
+
+Both modules are host-tested and compiled as relocatable objects by CI; no
+SDK-linked measurement image is produced. No current consumption, voltage
+accuracy, battery-life improvement or hardware qualification has yet been
+measured.

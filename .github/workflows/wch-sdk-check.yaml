@@ -59,6 +59,16 @@ jobs:
             firmware/wch/tests/test_wch_dataflash_backend.c -o /tmp/fmh-wch-dataflash-test
           /tmp/fmh-wch-dataflash-test
 
+      - name: Simulate CH592 battery calibration and lab ADC control flow
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            firmware/wch/wch_battery.c firmware/wch/tests/test_wch_battery.c -o /tmp/fmh-wch-battery-test
+          /tmp/fmh-wch-battery-test
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            -I firmware/wch/tests/fake_sdk firmware/wch/wch_battery_lab.c \
+            firmware/wch/tests/test_wch_battery_lab.c -o /tmp/fmh-wch-battery-lab-test
+          /tmp/fmh-wch-battery-lab-test
+
   rv32-core:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -135,3 +145,15 @@ jobs:
           "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
             -c firmware/wch/wch_journal.c -o /tmp/fmh-wch-journal.o
           "${cc%gcc}size" /tmp/fmh-wch-dataflash.o /tmp/fmh-wch-journal.o
+
+      - name: Compile experimental battery modules with WCH GCC
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          sdk=external-ch592-sdk/EVT/EXAM
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -isystem "$sdk/SRC/StdPeriphDriver/inc" -isystem "$sdk/SRC/RVMSIS" \
+            -c firmware/wch/wch_battery_lab.c -o /tmp/fmh-wch-battery-lab.o
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -c firmware/wch/wch_battery.c -o /tmp/fmh-wch-battery.o
+          "${cc%gcc}size" /tmp/fmh-wch-battery-lab.o /tmp/fmh-wch-battery.o
