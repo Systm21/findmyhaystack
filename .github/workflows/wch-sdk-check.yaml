@@ -1,0 +1,32 @@
+name: WCH SDK declaration check
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'firmware/wch/**'
+      - '.github/workflows/wch-sdk-check.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ch592-header:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch pinned external CH592 SDK
+        uses: actions/checkout@v7
+        with:
+          repository: openwch/ch592
+          ref: d839fa17492cc62d29eef2d2b7e44a6725a23e32
+          path: external-ch592-sdk
+          persist-credentials: false
+      - name: Check declarations only (no link or flash)
+        run: |
+          gcc --version
+          python3 firmware/wch/check_sdk.py --sdk-root external-ch592-sdk

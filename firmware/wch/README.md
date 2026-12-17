@@ -51,3 +51,31 @@ revisions before a reproducible build is added.
 5. Measure average and peak current against the validated Nordic firmware under
    the same existing settings and supply conditions. Do not publish battery-life
    claims or include it in Studio/release artifacts before qualification.
+
+## Reproducible declaration check (CH592)
+
+The first compile-only gate pins the vendor SDK to
+[`d839fa17492cc62d29eef2d2b7e44a6725a23e32`](https://github.com/openwch/ch592/commit/d839fa17492cc62d29eef2d2b7e44a6725a23e32).
+It checks the declarations for TMOS task registration, timer and event widths,
+BLE role lifecycle, and the API signatures used by the planned adapter.
+It does not invoke them or assert that public address changes are supported.
+
+For an external Git checkout of the SDK and a host GCC compiler:
+
+```sh
+git clone https://github.com/openwch/ch592.git /path/to/ch592
+git -C /path/to/ch592 checkout d839fa17492cc62d29eef2d2b7e44a6725a23e32
+python3 firmware/wch/check_sdk.py --sdk-root /path/to/ch592
+```
+
+The checker rejects a different Git revision or changes to the tracked header.
+For diagnostic use only, `--header-only /path/to/CH59xBLE_LIB.h` checks a
+standalone vendor header without verifying Git provenance. The optional
+`--cc` flag selects a GCC-compatible compiler executable. The CI job runs
+only on WCH-related changes to `develop`; no files from the vendor SDK are
+uploaded as build artifacts or added to the main release pipeline.
+
+The header-only check passed with host GCC against the header retrieved from
+the pinned SDK revision. This is **not** a RISC-V build: a supported target
+compiler, linker map, SDK example compilation and on-board validation are
+still needed before implementing or enabling a device-specific radio driver.
