@@ -250,3 +250,70 @@ Both modules are host-tested and compiled as relocatable objects by CI; no
 SDK-linked measurement image is produced. No current consumption, voltage
 accuracy, battery-life improvement or hardware qualification has yet been
 measured.
+
+## Sleep and RTC wake-up qualification
+
+The pinned SDK's `CONFIG.h` defaults to `HAL_SLEEP=FALSE`. With
+`HAL_SLEEP=TRUE`, `CH59x_BLEInit()` registers `CH59x_LowPower` in the
+BLE library's idle callback and `HAL_Init()` initializes RTC wake-up.
+The SDK chooses sleep from its absolute RTC deadline and subtracts a
+nominal oscillator wake allowance (default 1.6 ms, minimum sleep 1 ms).
+It preserves RAM and keeps the vendor's RF/clock calibration active.
+Sources: pinned [CONFIG.h](https://github.com/openwch/ch592/blob/d839fa17492cc62d29eef2d2b7e44a6725a23e32/EVT/EXAM/BLE/HAL/include/CONFIG.h),
+[SLEEP.c](https://github.com/openwch/ch592/blob/d839fa17492cc62d29eef2d2b7e44a6725a23e32/EVT/EXAM/BLE/HAL/SLEEP.c),
+[RTC.c](https://github.com/openwch/ch592/blob/d839fa17492cc62d29eef2d2b7e44a6725a23e32/EVT/EXAM/BLE/HAL/RTC.c)
+and [MCU.c](https://github.com/openwch/ch592/blob/d839fa17492cc62d29eef2d2b7e44a6725a23e32/EVT/EXAM/BLE/HAL/MCU.c).
+
+The new `wch_sleep_plan.c` is an independent, pure RTC timing qualification
+helper: it rejects past/ambiguous, excessively distant, too-close and
+out-of-domain deadlines; subtracts the wake allowance; and normalizes the
+trigger across RTC wrap, including the exact-zero boundary. Its horizon
+must be shorter than half the counter cycle; it cannot distinguish multiple
+full wraps. Too-short sleep can be rejected without changing the radio
+schedule. The current lab contract uses a 60-second horizon and vendor
+nominal guard/minimum; **neither sets the actual BLE sleep interval** nor
+constitutes a measured safe margin. The planner does not power down the
+chip, replace the vendor callback, or change any production settings.
+Validated sleep windows must be recomputed atomically against the stack's
+earliest deadline before use; a stale plan is not permission to sleep.
+
+CI tests all 961 start/deadline pairs in a synthetic 31-tick domain plus
+real-size CH592 counter rollover, exact-zero wake target, invalid parameters
+and integer boundary cases. WCH GCC compiles the helper, configuration
+contract, and unchanged vendor HAL SLEEP/RTC/MCU and power source modules
+with sleep enabled for both internal 32 kHz and external 32.768 kHz clock
+profiles. Symbol checks confirm the vendor idle-callback and RTC wake paths
+are present. No BLE stack is linked or run, firmware image exported, or SDK
+file modified. The external-crystal profile requires a suitable physical
+board. DCDC is left disabled; temperature/RF and periodic calibrations
+remain enabled. Do not select either board clock or adjust the wake allowance
+without measurements.
+
+### Hardware qualification and blockers
+
+- The vendor code calculates a wraparound wake trigger with an inclusive
+  comparison at the wake allowance boundary. The exact boundary can yield
+  an absolute trigger equal to the configured RTC count limit. Confirm the
+  actual hardware counter/trigger semantics before deciding whether the
+  vendor path needs correction; the pure helper uses an exclusive modulus.
+- The vendor sleep routine waits for the RTC to advance after waking, and
+  the underlying power function uses wait-for-interrupt and a recovery path.
+  CI cannot establish wake-up liveness or behavior when the RTC stalls.
+  A lab recovery strategy and instrumented fault tests are required.
+- Do not use manual shutdown, RAM power gating, clock gating, or DCDC
+  changes around the BLE controller. Confirm regulator/inductor design,
+  brownout behavior and stack RAM retention before any changes. Vendor
+  sleep also touches battery-monitoring hardware: validate this separately
+  from the standalone ADC interface.
+- Establish baseline (SDK sleep disabled) and candidate (SDK sleep enabled)
+  on the same board, supply, radio workload, clock profile and temperature.
+  Record deep-sleep floor, active current, wake charge, wake latency and
+  missed/late application events. Use an external current profiler and a
+  timing reference; remove UART logging and LEDs from power measurements.
+  Exercise short intervals, RTC wrap, pending deadlines, reset recovery,
+  temperature drift and supply variation. Measure discovery and owner/safety
+  behavior under the same test conditions before enabling production sleep.
+- Capture charge per wake and net average current over a representative
+  run. The theoretical benefit depends on sleep duration, wake overhead,
+  board leakage and calibration activity. No current figure, life extension,
+  or hardware validation has been established.

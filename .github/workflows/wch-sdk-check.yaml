@@ -69,6 +69,12 @@ jobs:
             firmware/wch/tests/test_wch_battery_lab.c -o /tmp/fmh-wch-battery-lab-test
           /tmp/fmh-wch-battery-lab-test
 
+      - name: Test RTC sleep scheduling and rollover
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            firmware/wch/wch_sleep_plan.c firmware/wch/tests/test_wch_sleep_plan.c -o /tmp/fmh-wch-sleep-test
+          /tmp/fmh-wch-sleep-test
+
   rv32-core:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -157,3 +163,31 @@ jobs:
           "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
             -c firmware/wch/wch_battery.c -o /tmp/fmh-wch-battery.o
           "${cc%gcc}size" /tmp/fmh-wch-battery-lab.o /tmp/fmh-wch-battery.o
+
+      - name: Qualify SDK sleep-enabled configuration and compile vendor sleep path
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          nm="${cc%gcc}nm"
+          test -x "$nm"
+          sdk=external-ch592-sdk/EVT/EXAM
+          flags=(-march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os
+            -Werror=attributes -Werror=implicit-function-declaration -DHAL_SLEEP=1 -DDEBUG=0
+            -isystem "$sdk/BLE/HAL/include" -isystem "$sdk/BLE/LIB"
+            -isystem "$sdk/SRC/StdPeriphDriver/inc" -isystem "$sdk/SRC/RVMSIS")
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -c firmware/wch/wch_sleep_plan.c -o /tmp/fmh-wch-sleep-plan.o
+          for clock in 0 1; do
+            echo "Compile-only sleep profile CLK_OSC32K=$clock"
+            "$cc" "${flags[@]}" -DCLK_OSC32K="$clock" -c firmware/wch/wch_sleep_contract.c -o "/tmp/fmh-wch-sleep-contract-$clock.o"
+            for module in SLEEP RTC MCU; do
+              "$cc" "${flags[@]}" -DCLK_OSC32K="$clock" -c "$sdk/BLE/HAL/$module.c" -o "/tmp/fmh-wch-$module-$clock.o"
+            done
+            "$cc" "${flags[@]}" -DCLK_OSC32K="$clock" -c "$sdk/SRC/StdPeriphDriver/CH59x_pwr.c" -o "/tmp/fmh-wch-pwr-$clock.o"
+            # Ensure the enabled preprocessor path was actually selected.
+            "$nm" -u "/tmp/fmh-wch-MCU-$clock.o" | grep -E '[[:space:]]U[[:space:]]+CH59x_LowPower$'
+            "$nm" -u "/tmp/fmh-wch-MCU-$clock.o" | grep -E '[[:space:]]U[[:space:]]+HAL_SleepInit$'
+            "$nm" -u "/tmp/fmh-wch-SLEEP-$clock.o" | grep -E '[[:space:]]U[[:space:]]+LowPower_Sleep$'
+            "$nm" -u "/tmp/fmh-wch-SLEEP-$clock.o" | grep -E '[[:space:]]U[[:space:]]+RTC_SetTignTime$'
+            "${cc%gcc}size" "/tmp/fmh-wch-sleep-contract-$clock.o" "/tmp/fmh-wch-SLEEP-$clock.o"
+          done
