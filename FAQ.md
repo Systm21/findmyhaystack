@@ -16,6 +16,12 @@ computer with Chrome, copy the file to the endpoint and restart the container. *
   Google only reports a tag when several phones see it.
 - `docker logs findmyhaystack` shows errors of the Google requests.
 
+#### A Bluetooth scanner sees my tag only every 10 seconds
+
+That is normal for a tag with both networks: it sends for Google for 10 seconds, then for Apple for 10 seconds, and so on. The intervals
+in the Studio apply while it is that network's turn. You can change the 10 seconds there too (*Switch networks every*). All of these
+settings only take effect after you flash the tag again.
+
 #### Which Apple login should I use, CoreADI or Anisette?
 
 Apple only answers requests that look like they come from an Apple device. There are two ways to get there:

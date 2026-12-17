@@ -49,23 +49,41 @@ def _apple_keys(tag):
     return [base64.b64decode(k['public']) for k in ((tag.get('apple') or {}).get('keys') or [])]
 
 
-# Battery choices of the Studio (nominal capacity in mAh) and the Google intervals it offers
+# Battery choices of the Studio (nominal capacity in mAh) and the intervals it offers
 BATTERIES = {'CR2032': 225, 'CR2450': 620, 'CR2477': 1000, '2xAAA': 1000, '2xAA': 2500}
 GOOGLE_INTERVALS_MS = (100, 200, 500, 1000, 2000)
-DEFAULT_POWER = {'googleInterval': 200, 'battery': 'CR2032'}
+APPLE_INTERVALS_MS = (500, 1000, 2000, 5000)
+NETWORK_INTERVALS_S = (5, 10, 20, 30)  # with both networks: how long each one is sent before the other
+POWER_CHOICES = {'googleInterval': GOOGLE_INTERVALS_MS, 'appleInterval': APPLE_INTERVALS_MS,
+                 'networkInterval': NETWORK_INTERVALS_S, 'battery': BATTERIES}
 # What tags flashed before the interval was adjustable (Studio < 0.2.5) send
 LEGACY_FLASHED_POWER = {'googleInterval': 2000}
 
 
+def default_power(tag):
+    """What the firmware does on its own. It sends Apple more often if the time is shared with Google."""
+    both = bool(tag.get('apple') and tag.get('google'))
+    return {'googleInterval': 200, 'appleInterval': 2000 if both else 5000, 'networkInterval': 10, 'battery': 'CR2032'}
+
+
 def power_settings(tag):
     """The power settings of a tag, with defaults for tags created before they existed."""
-    power = dict(DEFAULT_POWER)
-    power.update({k: v for k, v in (tag.get('power') or {}).items() if k in DEFAULT_POWER})
-    if power['googleInterval'] not in GOOGLE_INTERVALS_MS:
-        power['googleInterval'] = DEFAULT_POWER['googleInterval']
-    if power['battery'] not in BATTERIES:
-        power['battery'] = DEFAULT_POWER['battery']
+    power = default_power(tag)
+    power.update({k: v for k, v in (tag.get('power') or {}).items() if v in POWER_CHOICES.get(k, ())})
     return power
+
+
+def sent_settings(tag):
+    """The part of the power settings that is flashed onto the tag."""
+    return {k: v for k, v in power_settings(tag).items() if k != 'battery'}
+
+
+def flashed_settings(tag):
+    """What the tag sends since it was flashed, None if it never was. Older versions stored less."""
+    if not tag.get('flashed'):
+        return None
+    defaults = {k: v for k, v in default_power(tag).items() if k != 'battery'}
+    return {**defaults, **(tag.get('flashedPower') or LEGACY_FLASHED_POWER)}
 
 
 def build_firmware(tag):
@@ -87,6 +105,7 @@ def build_firmware(tag):
             raise FlashError(f"The {NRF_NAMES[tag['hardware']]} firmware is missing in this build of the Studio")
         with open(source, 'rb') as f:
             firmware = f.read()
+        power = power_settings(tag)
         return patcher.patch_nrf_firmware(
             firmware,
             apple_keys=_apple_keys(tag),
@@ -94,7 +113,9 @@ def build_firmware(tag):
             google_eid=eid,
             google_eik=bytes.fromhex(google['eik']) if google.get('rolling') else None,
             google_pair_date=google.get('pairDate') if google.get('rolling') else None,
-            google_interval_ms=power_settings(tag)['googleInterval'] if google else None)
+            google_interval_ms=power['googleInterval'],
+            apple_adv_interval_ms=power['appleInterval'],
+            network_interval_s=power['networkInterval'])
     except patcher.PatchError as e:
         raise FlashError(str(e))
 

@@ -8,15 +8,23 @@ The easiest way to set it up is [FindMyHaystack Studio](../../studio/README.md) 
 
 | Keys flashed | Behaviour |
 |---|---|
-| Apple only | Apple advertisement every 5 s; with several keys the next one every 30 minutes (or as set) |
+| Apple only | Apple advertisement every 5 s (or as set); with several keys the next one every 30 minutes (or as set) |
 | Google only, fixed ID | Find Hub advertisement every 200 ms (or as set), no timer at all |
 | Google only, rolling IDs | as above, plus a new ID every 1024 s computed on the tag |
-| Apple + Google | switches network every 10 s; Apple every 2 s, Google every 200 ms (or as set) |
+| Apple + Google | switches network every 10 s; Apple every 2 s, Google every 200 ms, each while it is its turn (or as set) |
 
-**Google advertising interval** (firmware v0.2.5+): Android phones scan far less often than iPhones, so the Find Hub
-advertisement is sent every 200 ms by default (before v0.2.5: every 2 s, which Android phones rarely picked up).
-`--google-interval MS` (100–10000) or the Studio's *Battery* section sets other values; the Studio also shows an
-estimated battery life. Roughly, with Apple + Google on an nRF51: 200 ms ≈ 37 µA on average, about 2½ years on a CR2477
+**How often the tag sends**, set in the Studio under *Sending and battery* or with `patch_firmware.py`:
+
+| Option | Default | Range | |
+|---|---|---|---|
+| `--google-interval MS` | 200 ms | 100–10000 | Android phones scan far less often than iPhones, so Google is sent more often |
+| `--apple-adv-interval MS` (v1.3.0+) | 2000 ms with both networks, else 5000 ms | 100–10000 | not to be confused with `--apple-interval`, see rolling keys |
+| `--network-interval SECONDS` (v1.3.0+) | 10 s | 2–60 | with both networks: how long each one is sent before the other |
+
+With both networks, the tag sends only one at a time. A Bluetooth scanner therefore shows a burst of advertisements of one
+network and then a gap of about 10 seconds. That is normal, whatever intervals you choose; only `--network-interval` changes it.
+
+The Studio also shows an estimated battery life. Roughly, with Apple + Google on an nRF51: 200 ms ≈ 37 µA on average, about 2½ years on a CR2477
 or about 7 months on a CR2032.
 
 **Rolling keys** (firmware v0.2+):

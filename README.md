@@ -110,7 +110,7 @@ The desktop app sets up a tag in three steps: **New Tag → Flash → Add to the
 - Creates the Apple keys and registers the tag in your Google account.
 - Flashes nRF51 and nRF52 with an **ST-Link V2** and ESP32 over USB. Firmware and flashing tools are included.
 - **Rolling keys** (optional): the tag keeps changing its identity, like a commercial tracker, so that others cannot easily recognize it.
-- Estimates the battery life for your battery and the sending interval.
+- Sets how often the tag sends for each network and how often it switches between them, and estimates how long the battery lasts with that.
 - Writes the import file for the app and the Google login file for your endpoint.
 
 Download `FindMyHaystackStudio.exe` from the [latest release](https://github.com/supaeasy/findmyhaystack/releases/latest). More in

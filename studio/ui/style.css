@@ -333,6 +333,16 @@ button.row-button[aria-expanded="true"] .chev { transform: rotate(90deg); }
 }
 .log:empty { display: none; }
 
+/* how a tag with both networks shares its time */
+.turns { padding: 12px 16px 14px; }
+.turns-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; border-radius: 8px; overflow: hidden; }
+.turn { padding: 5px 8px 6px; font-size: 0.72rem; line-height: 1.35; white-space: nowrap; }
+.turn b, .turn span { display: block; }
+.turn.google { background: color-mix(in srgb, var(--google) 16%, var(--surface)); }
+.turn.apple { background: var(--fill-strong); }
+.turn:nth-child(n + 3) { opacity: 0.55; }
+.turns p { margin: 10px 0 0; font-size: 0.8rem; color: var(--label-2); }
+
 /* wiring */
 .wiring { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px 16px; }
 .wiring figure { margin: 0; background: #fff; border-radius: 10px; overflow: hidden; border: 1px solid var(--separator); }

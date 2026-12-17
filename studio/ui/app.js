@@ -291,15 +291,22 @@
 
   // battery estimate ----------------------------------------------------
 
-  /** Average current in µA and runtime in days for a tag with the given Google interval and battery. */
-  function estimate(tag, googleInterval, battery) {
+  /** How often an advertisement is sent while it is the turn of its network. The first one comes right away. */
+  function perTurn(seconds, intervalMs) {
+    return Math.max(1, Math.round(seconds * 1000 / intervalMs));
+  }
+
+  /** Average current in µA and runtime in days for a tag with the given power settings. */
+  function estimate(tag, { googleInterval, appleInterval, networkInterval, battery }) {
     const chip = CHIP_POWER[tag.hardware];
     const capacity = S.state.batteries[battery];
     if (!chip || !capacity) return null;
     const both = !!tag.apple && !!tag.google;
+    // Both networks share the time, each has every other turn
+    const perSecond = (ms) => (both ? perTurn(networkInterval, ms) / (2 * networkInterval) : 1000 / ms);
     let current = chip.sleep;
-    if (tag.apple) current += (both ? 0.5 : 1) * chip.event / (both ? 2 : 5);
-    if (tag.google) current += (both ? 0.5 : 1) * chip.event / (googleInterval / 1000);
+    if (tag.apple) current += chip.event * perSecond(appleInterval);
+    if (tag.google) current += chip.event * perSecond(googleInterval);
     const days = capacity * USABLE_CAPACITY * 1000 / current / 24;
     return { current, days };
   }
@@ -315,6 +322,35 @@
 
   function intervalText(ms) {
     return ms < 1000 ? `${ms} ms` : `${ms / 1000} s`;
+  }
+
+  /** The options of an interval setting, each with the battery life it leads to. */
+  function intervalOptions(tag, name, values, text) {
+    return values.map((v) => {
+      const e = estimate(tag, { ...tag.power, [name]: v });
+      return `<option value="${v}" ${tag.power[name] === v ? 'selected' : ''}>${text(v)}${v === tag.defaultPower[name] ? ' (recommended)' : ''} · ${e ? lifeText(e.days) : ''}</option>`;
+    }).join('');
+  }
+
+  /** Shows how a tag with both networks shares its time. */
+  function turnsHtml({ googleInterval, appleInterval, networkInterval: s }) {
+    const turn = (network, n) => `<div class="turn ${network.toLowerCase()}"><b>${network}</b><span>${s} s · ${n === 1 ? 'once' : `about ${n} ×`}</span></div>`;
+    const pair = turn('Google', perTurn(s, googleInterval)) + turn('Apple', perTurn(s, appleInterval));
+    return `<div class="turns"><div class="turns-bar" aria-hidden="true">${pair}${pair}</div>
+      <p>The tag sends only one network at a time. Each interval above applies while it is that network's turn, then follow ${s} seconds
+      of silence. A Bluetooth scanner therefore shows a gap of about ${s} seconds, whatever interval you choose.</p></div>`;
+  }
+
+  /** The settings that the tag does not have yet because they were changed after flashing. */
+  function pendingSettings(tag) {
+    const flashed = tag.flashedPower;
+    if (!flashed) return [];
+    const both = tag.apple && tag.google;
+    return [
+      tag.google && flashed.googleInterval !== tag.power.googleInterval && `Google every ${intervalText(flashed.googleInterval)}`,
+      tag.apple && flashed.appleInterval !== tag.power.appleInterval && `Apple every ${intervalText(flashed.appleInterval)}`,
+      both && flashed.networkInterval !== tag.power.networkInterval && `${flashed.networkInterval} s per network`,
+    ].filter(Boolean);
   }
 
   // hardware help popover ---------------------------------------------------
@@ -386,26 +422,33 @@
         <select class="select" data-action="port">${S.ports.length ? S.ports.map((p) => `<option value="${esc(p.device)}" ${S.port === p.device ? 'selected' : ''}>${esc(p.device)} – ${esc(p.description)}</option>`).join('') : '<option value="">No port found</option>'}</select>
         <button class="btn plain" data-action="ports" aria-label="Search again">${ICON.refresh}</button></div>`;
 
-    const power = t.power || { googleInterval: 200, battery: 'CR2032' };
+    const power = t.power;
     let powerBody = '';
     let powerFooter = '';
     if (nrf) {
-      const est = estimate(t, power.googleInterval, power.battery);
-      const pending = t.flashed && t.google && t.flashedPower && t.flashedPower.googleInterval !== power.googleInterval;
+      const est = estimate(t, power);
+      const both = t.apple && t.google;
+      const pending = pendingSettings(t);
       powerBody = `
       <div class="row"><span class="row-icon neutral">${ICON.battery}</span><div class="row-text"><div class="row-title">Battery</div></div>
         <select class="select" data-action="battery">${Object.keys(st.batteries).map((b) => `<option value="${b}" ${power.battery === b ? 'selected' : ''}>${esc(BATTERY_LABEL[b] || b)} · ${st.batteries[b]} mAh</option>`).join('')}</select></div>
       ${t.google ? `
       <div class="row"><span class="row-icon google">${ICON.google}</span><div class="row-text"><div class="row-title">Google sends every</div>
         <div class="row-detail">Shorter is found more often by Android phones</div></div>
-        <select class="select" data-action="google-interval">${st.googleIntervals.map((ms) => {
-          const e = estimate(t, ms, power.battery);
-          return `<option value="${ms}" ${power.googleInterval === ms ? 'selected' : ''}>${intervalText(ms)}${ms === 200 ? ' (recommended)' : ''} · ${e ? lifeText(e.days) : ''}</option>`;
-        }).join('')}</select></div>` : ''}
+        <select class="select" data-action="power" data-setting="googleInterval">${intervalOptions(t, 'googleInterval', st.googleIntervals, intervalText)}</select></div>` : ''}
+      ${t.apple ? `
+      <div class="row"><span class="row-icon apple">${ICON.apple}</span><div class="row-text"><div class="row-title">Apple sends every</div>
+        <div class="row-detail">iPhones listen often, so longer is enough</div></div>
+        <select class="select" data-action="power" data-setting="appleInterval">${intervalOptions(t, 'appleInterval', st.appleIntervals, intervalText)}</select></div>` : ''}
+      ${both ? `
+      <div class="row"><span class="row-icon neutral">${ICON.refresh}</span><div class="row-text"><div class="row-title">Switch networks every</div>
+        <div class="row-detail">How long Google and Apple each take their turn</div></div>
+        <select class="select" data-action="power" data-setting="networkInterval">${st.networkIntervals.map((s) => `<option value="${s}" ${power.networkInterval === s ? 'selected' : ''}>${s} s${s === t.defaultPower.networkInterval ? ' (recommended)' : ''}</option>`).join('')}</select></div>
+      ${turnsHtml(power)}` : ''}
       <div class="row"><span class="row-icon blue">${ICON.clock}</span><div class="row-text"><div class="row-title">Estimated battery life</div>
-        <div class="row-detail">${est ? `≈ ${est.current < 10 ? est.current.toFixed(1) : Math.round(est.current)} µA on average${t.apple ? ` · Apple every ${t.google ? 2 : 5} s` : ''}${t.google ? ` · Google every ${intervalText(power.googleInterval)}` : ''}` : ''}</div></div>
+        <div class="row-detail">${est ? `≈ ${est.current < 10 ? est.current.toFixed(1) : Math.round(est.current)} µA on average` : ''}</div></div>
         <span class="value-big">${est ? esc(lifeText(est.days)) : '–'}</span></div>
-      ${pending ? `<div class="callout">${ICON.warn}<div>The tag still sends Google every ${intervalText(t.flashedPower.googleInterval)}. Flash it again to apply ${intervalText(power.googleInterval)} – the keys stay the same.</div></div>` : ''}`;
+      ${pending.length ? `<div class="callout">${ICON.warn}<div>The tag still uses the old settings (${pending.join(', ')}). Flash it again to apply the new ones – the keys stay the same.</div></div>` : ''}`;
       powerFooter = `A rough estimate from typical ${t.hardware === 'nrf51' ? 'nRF51822' : st.hardware[t.hardware]} currents and ${Math.round(USABLE_CAPACITY * 100)} % of the nominal capacity. Cold, old cells and the battery's own aging shorten it. Changes take effect with the next flashing.`;
     } else {
       powerBody = `<div class="row"><span class="row-icon neutral">${ICON.battery}</span><div class="row-text"><div class="row-title">Power</div>
@@ -451,7 +494,7 @@
 
     return `${pageHead(esc(t.name), sub, t)}
       ${section('Appearance', look, lookFooter)}
-      ${section('Battery', powerBody, powerFooter)}
+      ${section(nrf ? 'Sending and battery' : 'Battery', powerBody, powerFooter)}
       ${section('Flash', flashBody, flashFooter, 1)}
       ${section('Add to the app', appBody, appFooter, 2)}
       ${section('Keys', appleKeys + googleKeys)}
@@ -667,8 +710,8 @@
       }
       case 'port': S.port = el.value; return;
       case 'battery':
-      case 'google-interval': {
-        const opts = action === 'battery' ? { battery: el.value } : { googleInterval: Number(el.value) };
+      case 'power': {
+        const opts = action === 'battery' ? { battery: el.value } : { [el.dataset.setting]: Number(el.value) };
         const res = await api().set_power(t.id, opts);
         if (!res.ok) { toast(res.error, 'error'); return; }
         await refresh();

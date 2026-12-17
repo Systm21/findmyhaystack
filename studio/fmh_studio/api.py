@@ -124,6 +124,8 @@ class Api:
             'hardware': HARDWARE,
             'batteries': flasher.BATTERIES,
             'googleIntervals': flasher.GOOGLE_INTERVALS_MS,
+            'appleIntervals': flasher.APPLE_INTERVALS_MS,
+            'networkIntervals': flasher.NETWORK_INTERVALS_S,
             'firmware': flasher.firmware_status(),
             'google': google_status,
             'tags': [_public_tag(t) for t in self._store.all()],
@@ -218,18 +220,19 @@ class Api:
         return self._task('create-tag', work)
 
     def set_power(self, tag_id, options):
-        """options: {googleInterval (ms), battery}. Takes effect with the next flashing."""
+        """
+        options: {googleInterval (ms), appleInterval (ms), networkInterval (s), battery}, any of them.
+        Takes effect with the next flashing.
+        """
         tag = self._store.get(tag_id)
         if not tag:
             return {'ok': False, 'error': 'Tag not found.'}
         power = flasher.power_settings(tag)
-        interval = int(options.get('googleInterval', power['googleInterval']))
-        battery = options.get('battery', power['battery'])
-        if interval not in flasher.GOOGLE_INTERVALS_MS:
-            return {'ok': False, 'error': 'Unsupported interval.'}
-        if battery not in flasher.BATTERIES:
-            return {'ok': False, 'error': 'Unknown battery.'}
-        tag['power'] = {'googleInterval': interval, 'battery': battery}
+        for name, value in options.items():
+            if value not in flasher.POWER_CHOICES.get(name, ()):
+                return {'ok': False, 'error': 'Unsupported setting.'}
+            power[name] = value
+        tag['power'] = power
         self._store.save(tag)
         return {'ok': True, 'tag': _public_tag(tag)}
 
@@ -317,7 +320,7 @@ class Api:
             else:
                 flasher.flash_nrf(tag, log)
             tag['flashed'] = int(time.time())
-            tag['flashedPower'] = {'googleInterval': flasher.power_settings(tag)['googleInterval']}
+            tag['flashedPower'] = flasher.sent_settings(tag)
             self._store.save(tag)
             log('Done – the tag is advertising now.')
             return _public_tag(tag)
@@ -337,7 +340,8 @@ def _public_tag(tag):
         'created': tag.get('created'),
         'flashed': tag.get('flashed'),
         'power': flasher.power_settings(tag),
-        'flashedPower': tag.get('flashedPower') or (flasher.LEGACY_FLASHED_POWER if tag.get('flashed') else None),
+        'defaultPower': flasher.default_power(tag),
+        'flashedPower': flasher.flashed_settings(tag),
         'apple': apple and {
             'count': len(apple['keys']),
             'rolling': apple.get('rolling', False),

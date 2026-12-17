@@ -8,6 +8,7 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const rnd = (n) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n))));
   const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const defaultPower = (both, battery = 'CR2032') => ({ googleInterval: 200, appleInterval: both ? 2000 : 5000, networkInterval: 10, battery });
   const state = {
     version: '0.2.0',
     platform: 'win32',
@@ -15,6 +16,8 @@
     firmware: { nrf51: true, nrf52810: true, nrf52: true, esp32: true, openocd: true },
     batteries: { CR2032: 225, CR2450: 620, CR2477: 1000, '2xAAA': 1000, '2xAA': 2500 },
     googleIntervals: [100, 200, 500, 1000, 2000],
+    appleIntervals: [500, 1000, 2000, 5000],
+    networkIntervals: [5, 10, 20, 30],
     google: { signedIn: location.search.includes('google'), account: 'you@example.com' },
     tags: [],
     dataDir: 'C:\\Users\\you\\AppData\\Roaming\\FindMyHaystack Studio',
@@ -22,7 +25,7 @@
   if (location.search.includes('tags')) {
     state.tags.push({
       id: 't1', name: 'Keys', color: '#30D158', icon: 'key.fill', hardware: 'nrf51', created: 1765600000, flashed: 1765610000,
-      power: { googleInterval: 200, battery: 'CR2477' }, flashedPower: { googleInterval: 2000 },
+      power: defaultPower(true, 'CR2477'), defaultPower: defaultPower(true), flashedPower: { ...defaultPower(true), googleInterval: 2000 },
       apple: { count: 12, rolling: true, interval: 30, keys: Array.from({ length: 12 }, () => ({ public: rnd(28), hashed: rnd(32) })) },
       google: { id: 'a1b2c3d4-1234-5678-9abc-def012345678', rolling: true, eid: null, pairDate: 1765600000 },
     });
@@ -48,7 +51,7 @@
       create_tag: async (o) => {
         const tag = {
           id: 't' + Date.now(), name: o.name || 'My tag', color: o.color, icon: o.icon, hardware: o.hardware, created: Date.now() / 1000, flashed: null,
-          power: { googleInterval: 200, battery: 'CR2032' }, flashedPower: null,
+          power: defaultPower(o.apple.enabled && o.google.enabled), defaultPower: defaultPower(o.apple.enabled && o.google.enabled), flashedPower: null,
           apple: o.apple.enabled ? { count: o.apple.rolling ? o.apple.count : 1, rolling: o.apple.rolling, interval: o.apple.rolling ? o.apple.interval : 0, keys: [] } : null,
           google: o.google.enabled ? { id: crypto.randomUUID(), rolling: o.google.rolling, eid: o.google.rolling ? null : hex(20), pairDate: Date.now() / 1000 } : null,
         };
@@ -59,7 +62,7 @@
       },
       set_power: async (id, o) => {
         const t = state.tags.find((x) => x.id === id);
-        t.power = { ...(t.power || { googleInterval: 200, battery: 'CR2032' }), ...o };
+        t.power = { ...t.power, ...o };
         return { ok: true, tag: t };
       },
       edit_tag: async (id, o) => { const t = Object.assign(state.tags.find((x) => x.id === id), o); return { ok: true, tag: t }; },
@@ -70,7 +73,7 @@
       flash_tag: async (id) => {
         const t = state.tags.find((x) => x.id === id);
         task('flash', ['Apple Find My: 12 key(s) written at offset 129108', 'Google Find Hub: rolling EIDs, clock set to 812 s after pairing', 'Erasing the chip and writing the firmware …', '** Programming Finished **', '** Verified OK **', 'Done – the tag is advertising now.'], t);
-        setTimeout(() => { t.flashed = Date.now() / 1000; t.flashedPower = { googleInterval: (t.power || {}).googleInterval || 200 }; }, 2500);
+        setTimeout(() => { t.flashed = Date.now() / 1000; t.flashedPower = { ...t.power }; }, 2500);
         return { ok: true };
       },
     },

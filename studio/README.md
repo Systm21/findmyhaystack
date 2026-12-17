@@ -11,6 +11,8 @@ A small desktop app that sets up DIY trackers for **Apple Find My** and **Google
 * **Rolling keys** (optional)
   * Apple: the tag switches between up to 50 keys, every 15 minutes to 4 hours
   * Google: the tag computes a new ID every 1024 seconds, like a commercial Find Hub tracker (nRF51/nRF52)
+* **Sending and battery** (nRF) – how often the tag sends for Google and for Apple, how often it switches between the two, and how long
+  the battery should last with that. Changes take effect with the next flashing
 * **Flash** – nRF51, nRF52810 and nRF52832 with an ST-Link V2 (OpenOCD is included), ESP32 over USB (esptool is included).
   An nRF52 is asked for its type before anything is erased, and a read-protected one is unlocked
 * **Add to the app** – saves an import file for the FindMyHaystack app (+ › From JSON file)
