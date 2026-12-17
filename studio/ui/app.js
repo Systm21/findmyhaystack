@@ -434,11 +434,11 @@
         <select class="select" data-action="battery">${Object.keys(st.batteries).map((b) => `<option value="${b}" ${power.battery === b ? 'selected' : ''}>${esc(BATTERY_LABEL[b] || b)} · ${st.batteries[b]} mAh</option>`).join('')}</select></div>
       ${t.google ? `
       <div class="row"><span class="row-icon google">${ICON.google}</span><div class="row-text"><div class="row-title">Google sends every</div>
-        <div class="row-detail">Shorter is found more often by Android phones</div></div>
+        <div class="row-detail">Shorter is noticed sooner but drains the battery</div></div>
         <select class="select" data-action="power" data-setting="googleInterval">${intervalOptions(t, 'googleInterval', st.googleIntervals, intervalText)}</select></div>` : ''}
       ${t.apple ? `
       <div class="row"><span class="row-icon apple">${ICON.apple}</span><div class="row-text"><div class="row-title">Apple sends every</div>
-        <div class="row-detail">iPhones listen often, so longer is enough</div></div>
+        <div class="row-detail">Shorter is noticed sooner but drains the battery</div></div>
         <select class="select" data-action="power" data-setting="appleInterval">${intervalOptions(t, 'appleInterval', st.appleIntervals, intervalText)}</select></div>` : ''}
       ${both ? `
       <div class="row"><span class="row-icon neutral">${ICON.refresh}</span><div class="row-text"><div class="row-title">Switch networks every</div>
@@ -448,7 +448,7 @@
       <div class="row"><span class="row-icon blue">${ICON.clock}</span><div class="row-text"><div class="row-title">Estimated battery life</div>
         <div class="row-detail">${est ? `≈ ${est.current < 10 ? est.current.toFixed(1) : Math.round(est.current)} µA on average` : ''}</div></div>
         <span class="value-big">${est ? esc(lifeText(est.days)) : '–'}</span></div>
-      ${pending.length ? `<div class="callout">${ICON.warn}<div>The tag still uses the old settings (${pending.join(', ')}). Flash it again to apply the new ones – the keys stay the same.</div></div>` : ''}`;
+      ${pending.length ? `<div class="callout">${ICON.warn}<div>The tag still uses the old settings (${pending.join(', ')}). Flash it again to apply the new ones. It stays the same tag in the app, you do not have to add it again.</div></div>` : ''}`;
       powerFooter = `A rough estimate from typical ${t.hardware === 'nrf51' ? 'nRF51822' : st.hardware[t.hardware]} currents and ${Math.round(USABLE_CAPACITY * 100)} % of the nominal capacity. Cold, old cells and the battery's own aging shorten it. Changes take effect with the next flashing.`;
     } else {
       powerBody = `<div class="row"><span class="row-icon neutral">${ICON.battery}</span><div class="row-text"><div class="row-title">Power</div>
@@ -461,7 +461,7 @@
       <div id="task-flash">${taskBlock(flashTask?.state && (!checkTask || (flashTask.at || 0) >= (checkTask.at || 0)) ? 'flash' : 'check')}</div>
       <div class="actions">
         <button class="btn" data-action="check" ${busy ? 'disabled' : ''}>${nrf ? 'Check connection' : 'Find ESP32'}</button>
-        <button class="btn primary" data-action="flash" ${busy || !fwOk ? 'disabled' : ''}>${flashTask?.state === 'running' ? '<span class="spinner"></span>Flashing…' : `${ICON.bolt}Flash Tag`}</button>
+        <button class="btn primary" data-action="flash" ${busy || !fwOk ? 'disabled' : ''}>${flashTask?.state === 'running' ? '<span class="spinner"></span>Flashing…' : `${ICON.bolt}${t.flashed ? 'Flash Again' : 'Flash Tag'}`}</button>
         <button class="btn plain" data-action="save-firmware" ${busy || !fwOk ? 'disabled' : ''}>Save firmware file…</button>
       </div>`;
     const flashFooter = t.google?.rolling
@@ -474,7 +474,7 @@
         <button class="btn" data-action="export">${ICON.save}Save…</button></div>`;
     const appFooter = t.google && !t.google.id
       ? 'Google did not list the tag yet – after importing, link it in the app (Tag › Networks › Add Google Find Hub).'
-      : 'The file contains the private keys of the tag. Anyone with it can see where the tag is.';
+      : `${t.flashed ? 'Only needed once, not after flashing the tag again. ' : ''}The file contains the private keys of the tag. Anyone with it can see where the tag is.`;
 
     const appleKeys = t.apple ? `
       <details class="disclosure"><summary class="row"><span class="row-icon apple">${ICON.apple}</span><div class="row-text"><div class="row-title">Apple advertisement keys</div><div class="row-detail">${t.apple.count} key${t.apple.count > 1 ? 's' : ''}${t.apple.rolling ? `, switching every ${t.apple.interval} min` : ''}</div></div>${ICON.chevron}</summary>
@@ -728,8 +728,8 @@
         if (t.flashed) {
           const again = await confirmSheet({
             title: 'Flash this tag again?',
-            text: '<p>The tag keeps its keys. Flashing again also resets the clock of rolling Google IDs.</p>',
-            ok: 'Flash',
+            text: '<p>It gets the current settings and stays the same tag: you do not have to add it to the app again, and its location history stays.</p>',
+            ok: 'Flash Again',
           });
           if (!again) return;
         }

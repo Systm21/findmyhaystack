@@ -53,23 +53,37 @@ def _apple_keys(tag):
 BATTERIES = {'CR2032': 225, 'CR2450': 620, 'CR2477': 1000, '2xAAA': 1000, '2xAA': 2500}
 GOOGLE_INTERVALS_MS = (100, 200, 500, 1000, 2000)
 APPLE_INTERVALS_MS = (500, 1000, 2000, 5000)
-NETWORK_INTERVALS_S = (5, 10, 20, 30)  # with both networks: how long each one is sent before the other
+# With both networks: how long each one is sent before the other. Not 5 s: a full turn would take 10 s, and Android phones
+# with the screen off listen every 10.24 s, so a phone could hit the silent half again and again.
+NETWORK_INTERVALS_S = (10, 20, 30)
 POWER_CHOICES = {'googleInterval': GOOGLE_INTERVALS_MS, 'appleInterval': APPLE_INTERVALS_MS,
                  'networkInterval': NETWORK_INTERVALS_S, 'battery': BATTERIES}
 # What tags flashed before the interval was adjustable (Studio < 0.2.5) send
 LEGACY_FLASHED_POWER = {'googleInterval': 2000}
 
 
+def _has_both(tag):
+    return bool(tag.get('apple') and tag.get('google'))
+
+
 def default_power(tag):
-    """What the firmware does on its own. It sends Apple more often if the time is shared with Google."""
-    both = bool(tag.get('apple') and tag.get('google'))
-    return {'googleInterval': 200, 'appleInterval': 2000 if both else 5000, 'networkInterval': 10, 'battery': 'CR2032'}
+    """
+    The recommended settings, the same as in the firmware. Google asks for at least one advertisement every
+    2 seconds. With both networks each one is silent half of the time, so 1 second sends as many.
+    """
+    if _has_both(tag):
+        return {'googleInterval': 1000, 'appleInterval': 1000, 'networkInterval': 10, 'battery': 'CR2032'}
+    return {'googleInterval': 2000, 'appleInterval': 5000, 'networkInterval': 10, 'battery': 'CR2032'}
 
 
 def power_settings(tag):
-    """The power settings of a tag, with defaults for tags created before they existed."""
+    """
+    The power settings of a tag: as chosen, else as it was flashed, else the recommended ones. So a new
+    recommendation does not change the tags that are already in use.
+    """
     power = default_power(tag)
-    power.update({k: v for k, v in (tag.get('power') or {}).items() if v in POWER_CHOICES.get(k, ())})
+    for settings in (flashed_settings(tag), tag.get('power')):
+        power.update({k: v for k, v in (settings or {}).items() if v in POWER_CHOICES.get(k, ())})
     return power
 
 
@@ -79,11 +93,12 @@ def sent_settings(tag):
 
 
 def flashed_settings(tag):
-    """What the tag sends since it was flashed, None if it never was. Older versions stored less."""
+    """What the tag sends since it was flashed, None if it never was."""
     if not tag.get('flashed'):
         return None
-    defaults = {k: v for k, v in default_power(tag).items() if k != 'battery'}
-    return {**defaults, **(tag.get('flashedPower') or LEGACY_FLASHED_POWER)}
+    # Before version 1.3.0 only the Google interval was stored, the rest was fixed in the firmware
+    fixed = {'appleInterval': 2000 if _has_both(tag) else 5000, 'networkInterval': 10}
+    return {**fixed, **(tag.get('flashedPower') or LEGACY_FLASHED_POWER)}
 
 
 def build_firmware(tag):

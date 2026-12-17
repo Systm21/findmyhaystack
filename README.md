@@ -388,7 +388,7 @@ your phone, your endpoint and the computer with the Studio.
 - **Refresh Apple tags at least once a week.** Apple deletes reports after 7 days; the app keeps what it has loaded.
 - **Fixed or rolling keys.** With fixed keys, anyone who scans for it can recognize the tag again. Rolling keys make that much harder (Google's only on
   nRF). See the [comparison](studio/README.md#fixed-or-rolling-keys).
-- **Battery.** With both networks and the default interval, an nRF51 tag should run for about 2½ years on a CR2477 and about 7 months on a CR2032. This is an
+- **Battery.** With both networks and the default intervals, an nRF51 tag should run for about 5½ years on a CR2477 and about 15 months on a CR2032. This is an
   estimate, not a measurement.
 - **Back up** the data folder of the endpoint and export your tags in the app. An old `auth.json` in particular probably cannot be created again.
 - The app (`de.supaeasy.findmyhaystack`) can be installed next to Macless Haystack.

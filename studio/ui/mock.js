@@ -8,7 +8,7 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const rnd = (n) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n))));
   const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
-  const defaultPower = (both, battery = 'CR2032') => ({ googleInterval: 200, appleInterval: both ? 2000 : 5000, networkInterval: 10, battery });
+  const defaultPower = (both, battery = 'CR2032') => ({ googleInterval: both ? 1000 : 2000, appleInterval: both ? 1000 : 5000, networkInterval: 10, battery });
   const state = {
     version: '0.2.0',
     platform: 'win32',
@@ -17,7 +17,7 @@
     batteries: { CR2032: 225, CR2450: 620, CR2477: 1000, '2xAAA': 1000, '2xAA': 2500 },
     googleIntervals: [100, 200, 500, 1000, 2000],
     appleIntervals: [500, 1000, 2000, 5000],
-    networkIntervals: [5, 10, 20, 30],
+    networkIntervals: [10, 20, 30],
     google: { signedIn: location.search.includes('google'), account: 'you@example.com' },
     tags: [],
     dataDir: 'C:\\Users\\you\\AppData\\Roaming\\FindMyHaystack Studio',

@@ -35,6 +35,11 @@ For the Google login you need **Google Chrome**.
    and [Holyiot 21011](../hardware/jig-holyiot-21011/README.md).
 3. **Add to the app**: *Save…* the import file, copy it to your phone and import it in the app.
 
+**Changing how a tag sends later**: open it in the Studio, choose the new values under *Sending and battery*, connect it to the ST-Link and click
+*Flash Again*. It keeps its keys and its place in your Google account, so it stays the same tag: you do not have to add it to the app again,
+and its location history stays. This needs the computer the tag was created on, because its keys are stored there. It does not work
+over Bluetooth; the tags only send and do not accept connections.
+
 For Google you also need your [findmyhaystack endpoint](../README.md) with the Google login
 (*Google account › Login for the endpoint*): it fetches the reports and announces the tag's IDs to Google every 12 hours.
 

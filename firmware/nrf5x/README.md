@@ -9,23 +9,38 @@ The easiest way to set it up is [FindMyHaystack Studio](../../studio/README.md) 
 | Keys flashed | Behaviour |
 |---|---|
 | Apple only | Apple advertisement every 5 s (or as set); with several keys the next one every 30 minutes (or as set) |
-| Google only, fixed ID | Find Hub advertisement every 200 ms (or as set), no timer at all |
+| Google only, fixed ID | Find Hub advertisement every 2 s (or as set), no timer at all |
 | Google only, rolling IDs | as above, plus a new ID every 1024 s computed on the tag |
-| Apple + Google | switches network every 10 s; Apple every 2 s, Google every 200 ms, each while it is its turn (or as set) |
+| Apple + Google | switches network every 10 s; each one is sent every second while it is its turn (or as set) |
 
 **How often the tag sends**, set in the Studio under *Sending and battery* or with `patch_firmware.py`:
 
 | Option | Default | Range | |
 |---|---|---|---|
-| `--google-interval MS` | 200 ms | 100–10000 | Android phones scan far less often than iPhones, so Google is sent more often |
-| `--apple-adv-interval MS` (v1.3.0+) | 2000 ms with both networks, else 5000 ms | 100–10000 | not to be confused with `--apple-interval`, see rolling keys |
-| `--network-interval SECONDS` (v1.3.0+) | 10 s | 2–60 | with both networks: how long each one is sent before the other |
+| `--google-interval MS` | 1000 ms with both networks, else 2000 ms | 100–10000 | |
+| `--apple-adv-interval MS` (v1.3.0+) | 1000 ms with both networks, else 5000 ms | 100–10000 | not to be confused with `--apple-interval`, see rolling keys |
+| `--network-interval SECONDS` (v1.3.0+) | 10 s | 2–60 | with both networks: how long each one is sent before the other. Avoid 5 s: Android phones listen about every 10 s when the screen is off and could hit the silent half each time |
 
 With both networks, the tag sends only one at a time. A Bluetooth scanner therefore shows a burst of advertisements of one
 network and then a gap of about 10 seconds. That is normal, whatever intervals you choose; only `--network-interval` changes it.
 
-The Studio also shows an estimated battery life. Roughly, with Apple + Google on an nRF51: 200 ms ≈ 37 µA on average, about 2½ years on a CR2477
-or about 7 months on a CR2032.
+The Studio also shows an estimated battery life. Roughly, with Apple + Google on an nRF51: about 5½ years on a CR2477 or
+15 months on a CR2032 (≈ 16 µA on average).
+
+**Why 1 second?** Google's [specification](https://developers.google.com/nearby/fast-pair/specifications/extensions/fmdn) asks for at least one
+advertisement every 2 seconds. With both networks each one is silent half of the time, so 1 second sends as many. Shorter intervals are noticed
+sooner by phones that only pass by, and drain the battery. An estimate with the scan times from Android's source code, for a phone that stays in
+range with its screen off:
+
+| Interval (both networks, 10 s each) | Noticed within 10 s | within 30 s | CR2032 if both send like this |
+|---|---|---|---|
+| 200 ms | 50–90 % | 100 % | 4 months |
+| 500 ms | 50–70 % | 100 % | 9 months |
+| 1 s | 25–45 % | 75–85 % | 15 months |
+| 2 s | 10–25 % | 35–60 % | 25 months |
+
+Up to v1.3.0 the default was 200 ms for Google and 2 s for Apple. That came from a problem with missing Google locations that had another cause.
+Tags keep what they were flashed with; the Studio also keeps their settings.
 
 **Rolling keys** (firmware v0.2+):
 

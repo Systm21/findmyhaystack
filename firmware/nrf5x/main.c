@@ -30,9 +30,13 @@
 #include "battery.h"
 #include "nrf_soc.h"
 
-#define DEFAULT_APPLE_INTERVAL_MS 5000       // Apple advertising interval if not patched, Apple only
-#define DEFAULT_APPLE_INTERVAL_DUAL_MS 2000  // ... and with both networks, so it gets several packets per window
-#define DEFAULT_GOOGLE_INTERVAL_MS 200       // Google advertising interval (if not patched); Android scans far less than iPhones
+/*
+ * Advertising intervals if not patched. Google asks for at least one advertisement every 2 seconds. With both
+ * networks each one is silent half of the time, so 1 second sends as many.
+ */
+#define DEFAULT_APPLE_INTERVAL_MS 5000       // Apple only
+#define DEFAULT_GOOGLE_INTERVAL_MS 2000      // Google only
+#define DEFAULT_INTERVAL_DUAL_MS 1000        // each of them, with both networks
 #define MIN_ADV_INTERVAL_MS 100              // lowest interval for non-connectable advertising (BLE 4.x)
 #define MAX_ADV_INTERVAL_MS 10000
 #define DEFAULT_NETWORK_SWITCH_SECONDS 10    // how long each network is advertised before switching (if not patched)
@@ -83,8 +87,8 @@ static const volatile char google_eid[FINDHUB_EID_LENGTH] __attribute__((nonstri
  *   18..19  Apple key change interval in minutes (0 = default)
  *   20..23  Google time counter (seconds since pairing) at the time of flashing
  *   24..55  Google identity key (EIK), rolling mode only
- *   56..57  Google advertising interval in milliseconds (0 = DEFAULT_GOOGLE_INTERVAL_MS)
- *   58..59  Apple advertising interval in milliseconds (0 = DEFAULT_APPLE_INTERVAL_MS / _DUAL_MS)
+ *   56..57  Google advertising interval in milliseconds (0 = DEFAULT_GOOGLE_INTERVAL_MS / DEFAULT_INTERVAL_DUAL_MS)
+ *   58..59  Apple advertising interval in milliseconds (0 = DEFAULT_APPLE_INTERVAL_MS / DEFAULT_INTERVAL_DUAL_MS)
  *   60..61  seconds until the tag switches to the other network (0 = DEFAULT_NETWORK_SWITCH_SECONDS)
  *   62..63  reserved
  */
@@ -347,8 +351,9 @@ int main(void)
     apple_enabled = !apple_key_is_placeholder();
     google_rolling = (fmh_config[CFG_FLAGS] & CFG_FLAG_GOOGLE_ROLLING) != 0;
     google_enabled = google_rolling || !google_eid_is_placeholder();
-    google_interval_ms = cfg_limited(CFG_GOOGLE_INTERVAL, DEFAULT_GOOGLE_INTERVAL_MS, MIN_ADV_INTERVAL_MS, MAX_ADV_INTERVAL_MS);
-    apple_interval_ms = cfg_limited(CFG_APPLE_INTERVAL, google_enabled ? DEFAULT_APPLE_INTERVAL_DUAL_MS : DEFAULT_APPLE_INTERVAL_MS,
+    google_interval_ms = cfg_limited(CFG_GOOGLE_INTERVAL, apple_enabled ? DEFAULT_INTERVAL_DUAL_MS : DEFAULT_GOOGLE_INTERVAL_MS,
+                                     MIN_ADV_INTERVAL_MS, MAX_ADV_INTERVAL_MS);
+    apple_interval_ms = cfg_limited(CFG_APPLE_INTERVAL, google_enabled ? DEFAULT_INTERVAL_DUAL_MS : DEFAULT_APPLE_INTERVAL_MS,
                                     MIN_ADV_INTERVAL_MS, MAX_ADV_INTERVAL_MS);
 
     if (apple_enabled)

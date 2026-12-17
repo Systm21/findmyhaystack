@@ -22,6 +22,10 @@ That is normal for a tag with both networks: it sends for Google for 10 seconds,
 in the Studio apply while it is that network's turn. You can change the 10 seconds there too (*Switch networks every*). All of these
 settings only take effect after you flash the tag again.
 
+#### Can I change the settings of a tag without adding it to the app again?
+
+Yes. Change them in the Studio and flash the tag again, see [studio/README.md](studio/README.md#how-a-tag-is-set-up).
+
 #### Which Apple login should I use, CoreADI or Anisette?
 
 Apple only answers requests that look like they come from an Apple device. There are two ways to get there:

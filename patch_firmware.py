@@ -21,9 +21,8 @@ or from 'python endpoint/google_setup.py --register NAME'.
 
 How often the tag sends (nRF51/nRF52 only):
 
-  * --google-interval MS      Google advertising interval, default 200 ms. Android phones scan much
-                              less than iPhones, so Google needs a shorter interval than Apple.
-  * --apple-adv-interval MS   Apple advertising interval, default 2000 ms with both networks, else 5000 ms.
+  * --google-interval MS      Google advertising interval, default 1000 ms with both networks, else 2000 ms.
+  * --apple-adv-interval MS   Apple advertising interval, default 1000 ms with both networks, else 5000 ms.
   * --network-interval S      a tag with both networks sends only one at a time and switches to the
                               other every S seconds (default 10).
 
@@ -54,13 +53,6 @@ MAX_APPLE_KEYS_NRF = 50
 GOOGLE_EID_LEN = 20
 GOOGLE_EIK_LEN = 32
 CONFIG_FLAG_GOOGLE_ROLLING = 0x01
-GOOGLE_INTERVALS_MS = (100, 200, 500, 1000, 2000)  # offered by the Studio; the firmware accepts 100..10000
-DEFAULT_GOOGLE_INTERVAL_MS = 200
-APPLE_INTERVALS_MS = (500, 1000, 2000, 5000)        # also 100..10000
-DEFAULT_APPLE_INTERVAL_MS = 5000
-DEFAULT_APPLE_INTERVAL_DUAL_MS = 2000               # with both networks
-NETWORK_INTERVALS_S = (5, 10, 20, 30)               # 2..60
-DEFAULT_NETWORK_INTERVAL_S = 10
 ESP32_KEY_PARTITION_OFFSET = 0x110000
 
 
@@ -126,8 +118,9 @@ def patch_nrf_firmware(firmware, apple_keys=(), apple_interval_minutes=0, google
     google_eid:      20 byte static EID, or
     google_eik/google_pair_date: identity key and pairing date (unix time) for rolling EIDs
     apple_interval_minutes: how often the tag changes to the next Apple key
-    google_interval_ms: how often the Google advertisement is sent (100..10000, None = firmware default 200)
-    apple_adv_interval_ms: the same for Apple (None = firmware default 2000 with both networks, else 5000)
+    google_interval_ms: how often the Google advertisement is sent (100..10000, None = firmware default: 1000 with
+                         both networks, else 2000)
+    apple_adv_interval_ms: the same for Apple (None = firmware default: 1000 with both networks, else 5000)
     network_interval_s: how long one network is sent before the other (2..60, None = firmware default 10)
     """
     firmware = bytearray(firmware)
@@ -266,10 +259,10 @@ def main():
                        help='pairing date of the rolling Google tag')
         p.add_argument('--google-interval', metavar='MS', type=int,
                        help='nRF only: send the Google advertisement every MS milliseconds '
-                            '(100-10000, default 200; shorter = found more often, battery runs out sooner)')
+                            '(100-10000, default 1000 with both networks, else 2000; shorter = noticed sooner, battery runs out sooner)')
         p.add_argument('--apple-adv-interval', metavar='MS', type=int,
                        help='nRF only: send the Apple advertisement every MS milliseconds '
-                            '(100-10000, default 2000 with both networks, else 5000)')
+                            '(100-10000, default 1000 with both networks, else 5000)')
         p.add_argument('--network-interval', metavar='SECONDS', type=int,
                        help='nRF only: with both networks, switch to the other one every SECONDS seconds (2-60, default 10)')
         p.add_argument('-o', '--output', help='output file')
