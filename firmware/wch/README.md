@@ -161,3 +161,36 @@ coalesced scheduler events, wake/sleep semantics or return values on hardware.
 A physical SDK-initialized CH592 test is required before connecting this
 service to `fmh_app_init()` or using it to advertise. Battery readings will
 remain unknown until board-specific hardware measurements are validated.
+
+## Experimental DataFlash storage
+
+`wch_journal.c` implements a two-block append-only journal for a scalar
+setting, independent of the radio and without assigning it to the application
+clock or any credentials. It writes the payload and CRC first, verifies the
+readback, and writes the commit marker last. The last committed value is
+preserved in the other block during a rollover erase. An unchanged value
+skips programming and erasing. Invalid or interrupted records are skipped;
+if there is no committed anchor and no erased slot, neither block is erased.
+The CRC is for accidental corruption detection, not authentication.
+
+`wch_dataflash.c` is a CH592 SDK adapter. The vendor `ISP592.h` explicitly
+requires 4 KiB erases for CH592A; shorter erase lengths can cause a permanent
+loop. The adapter only uses two complete aligned erase blocks, checks the
+32 KiB DataFlash bounds, and excludes **whole erase blocks** overlapping the
+SDK-configured BLE SNV area. It has no default address and opening it performs
+no flash operations. A caller must reserve both blocks exclusively and
+review other application/bootloader data, the actual SDK configuration,
+flash endurance and radio scheduling before use. The vendor's aligned-RAM
+buffer requirement is met using local word arrays. Program and erase results
+are checked. Operations run in task context only.
+
+CI exercises 22 simulated interrupted writes, first-record failure, rollover
+and interrupted erase, unchanged-value handling, CRC rejection, read errors,
+occupied-block protection, range checks and a simulated SDK backend round
+trip. The WCH compiler also builds both experimental modules against the
+real pinned SDK. No physical DataFlash has been written. The current journal
+scans both blocks per load/save; the read overhead, actual programming/erase
+behavior, brownout recovery, wake energy and endurance are not measured.
+Do not enable it as a production store or choose fixed addresses until the
+board's reserved memory map and real interruption tests are verified.
+Battery monitoring remains unavailable pending board and ADC calibration.

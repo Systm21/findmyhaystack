@@ -46,6 +46,18 @@ jobs:
             /tmp/fmh-wch-timer-test "$scenario"
             echo "PASS $scenario"
           done
+      - name: Simulate CH592 journal and DataFlash backend
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            firmware/wch/wch_journal.c firmware/wch/tests/test_wch_journal.c -o /tmp/fmh-wch-journal-test
+          /tmp/fmh-wch-journal-test
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            firmware/wch/tests/test_wch_dataflash_ranges.c -o /tmp/fmh-wch-ranges-test
+          /tmp/fmh-wch-ranges-test
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            -I firmware/wch/tests/fake_sdk firmware/wch/wch_dataflash.c firmware/wch/wch_journal.c \
+            firmware/wch/tests/test_wch_dataflash_backend.c -o /tmp/fmh-wch-dataflash-test
+          /tmp/fmh-wch-dataflash-test
 
   rv32-core:
     runs-on: ubuntu-24.04
@@ -110,3 +122,16 @@ jobs:
           "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
             -isystem external-ch592-sdk/EVT/EXAM/BLE/LIB -c firmware/wch/wch_timer.c -o /tmp/fmh-wch-timer.o
           "${cc%gcc}size" /tmp/fmh-wch-timer.o
+
+      - name: Compile experimental DataFlash and journal adapters with WCH GCC
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          sdk=external-ch592-sdk/EVT/EXAM
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -isystem "$sdk/BLE/HAL/include" -isystem "$sdk/BLE/LIB" \
+            -isystem "$sdk/SRC/StdPeriphDriver/inc" -isystem "$sdk/SRC/RVMSIS" \
+            -c firmware/wch/wch_dataflash.c -o /tmp/fmh-wch-dataflash.o
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu11 -Os -Wall -Wextra -Werror \
+            -c firmware/wch/wch_journal.c -o /tmp/fmh-wch-journal.o
+          "${cc%gcc}size" /tmp/fmh-wch-dataflash.o /tmp/fmh-wch-journal.o
