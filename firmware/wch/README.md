@@ -106,3 +106,35 @@ are not final flash/RAM requirements. No SDK library, linker script, board
 startup, radio driver, or physical device is involved, and no flashable
 artifact is produced. WCH interrupt ABI and link compatibility still require
 WCH-supported compiler and SDK-example validation.
+
+## Vendor startup and linker qualification
+
+The next separate CI check builds the pinned SDK's unchanged `PWMX_8Bit`
+example, not a tracking application. It compiles the startup assembly,
+peripheral sources and a small non-network manufacturer example and links
+with the original CH592 linker script and ISP library. The ELF is inspected
+for the expected architecture and then discarded. No program is exported or
+flashed, and no WCH library or compiler is bundled with FindMyHaystack.
+
+The official CH592 example's project configuration calls for WCH GCC12.
+CI uses the Linux package from [Community-PIO-CH32V](https://github.com/Community-PIO-CH32V/toolchain-riscv-linux)
+at commit `fde267fb356efc11dee4c48ea58a1fd6dc787603`, not a claim that the
+package has been supplied directly by WCH. The compiler must pass a compile
+check for the WCH fast-interrupt attribute; stock GCC is not substituted,
+and the SDK interrupt declarations are not rewritten. For local builds,
+use the official [MounRiver Studio toolchain](https://www.mounriver.com/download/)
+and the same pinned external SDK checkout:
+
+```sh
+python3 firmware/wch/check_vendor_example.py \
+  --sdk-root /path/to/ch592 \
+  --cc /path/to/riscv-none-elf-gcc \
+  --size /path/to/riscv-none-elf-size
+```
+
+This is a minimal command-line reconstruction of the reference project's
+build, not an exact reproduction of all MounRiver IDE flags. It uses the
+base RV32IMAC instruction set plus CSR/fence instructions and does not
+select optional WCH instruction extensions. It retains the fast interrupt
+ABI. Build success is only a compiler/linker interoperability checkpoint;
+no device startup, power measurement or network compatibility is implied.

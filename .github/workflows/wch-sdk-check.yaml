@@ -58,3 +58,33 @@ jobs:
           fi
           test -f "$specs"
           python3 firmware/wch/check_rv32_core.py --specs "$specs"
+
+  ch592-vendor-example:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch pinned external CH592 SDK
+        uses: actions/checkout@v7
+        with:
+          repository: openwch/ch592
+          ref: d839fa17492cc62d29eef2d2b7e44a6725a23e32
+          path: external-ch592-sdk
+          persist-credentials: false
+      - name: Fetch pinned Community-PIO WCH GCC12 package
+        uses: actions/checkout@v7
+        with:
+          repository: Community-PIO-CH32V/toolchain-riscv-linux
+          ref: fde267fb356efc11dee4c48ea58a1fd6dc787603
+          path: external-wch-toolchain
+          persist-credentials: false
+          lfs: true
+      - name: Compile/link the non-network manufacturer example
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-none-*-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          size="${cc%gcc}size"
+          test -x "$size"
+          python3 firmware/wch/check_vendor_example.py --sdk-root external-ch592-sdk --cc "$cc" --size "$size"
