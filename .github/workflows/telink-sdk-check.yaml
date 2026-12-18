@@ -35,14 +35,5 @@ jobs:
             --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m \
             --mount "type=bind,source=$PWD/firmware/telink,target=/checks,readonly" \
             --mount "type=bind,source=$PWD/external-tc-platform-sdk,target=/sdk,readonly" \
-            --env HOME=/tmp --env PYTHONDONTWRITEBYTECODE=1 \
-            --entrypoint /bin/bash "$TC32_IMAGE" -eu -o pipefail -c '
-              cc=$(command -v tc32-elf-gcc || true)
-              if [ -z "$cc" ]; then
-                mapfile -t compilers < <(find /opt -name tc32-elf-gcc -print)
-                test "${#compilers[@]}" -eq 1
-                cc="${compilers[0]}"
-              fi
-              test -x "$cc"
-              python3 /checks/check_gpio_example.py --sdk-root /sdk --cc "$cc"
-            '
+            --env HOME=/tmp \
+            --entrypoint /bin/bash "$TC32_IMAGE" /checks/compile_gpio_container.sh

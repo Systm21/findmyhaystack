@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 import subprocess
 
+from check_gpio_example import C_OPTIONS
+
 REVISION = "560fb334878028136150abfa3738a5af682349a7"
 CONFIG = "cmake_configs/B85_Driver_Demo_cmake.json"
 INPUTS = {
@@ -34,8 +36,10 @@ def verify(root):
     root = root.resolve(strict=True)
     if git(root, "rev-parse", "HEAD").strip() != REVISION:
         raise ValueError("Unexpected SDK revision")
-    if git(root, "status", "--porcelain", "--untracked-files=all").strip():
+    if git(root, "status", "--porcelain", "--untracked-files=all", "--ignored=matching").strip():
         raise ValueError("External SDK checkout must be clean")
+    if any(line and line[0] != "H" for line in git(root, "ls-files", "-v").splitlines()):
+        raise ValueError("Nonordinary external SDK index entries")
     for rel, expected in INPUTS.items():
         path = root / rel
         if not path.is_file() or path.is_symlink() or blob_id(path) != expected:
@@ -46,7 +50,7 @@ def verify(root):
         raise ValueError("Expected exactly one GPIO_Demo target")
     target = targets[0]
     if (target["toolchain"] != "TC32-GCC Toolchain" or target["compiler"] != "gcc"
-            or not REQUIRED_FLAGS <= set(target["c_compile_options"])
+            or tuple(target["c_compile_options"]) != C_OPTIONS
             or "-DMCU_STARTUP_FLASH" not in target["asm_compile_options"]
             or target["linker_libraries"] != ["driver"]
             or "-T${CMAKE_CURRENT_SOURCE_DIR}/project/tlsr_tc32/B85/boot.link"

@@ -122,3 +122,8 @@ python3 firmware/telink/check_gpio_example.py --sdk-root /path/to/tc_platform_sd
 A passing compile gate will qualify only those two C translation units.
 Startup assembly, linking, runtime, power and physical board behavior remain
 independent qualification steps. This is not a flashable Telink firmware.
+
+The published container does not contain Python 3; CI performs Python/Git
+metadata checks on the host and calls the equivalent Bash compile-only
+probe `compile_gpio_container.sh` inside the isolated container. Local use
+of the Python compile script remains supported.
