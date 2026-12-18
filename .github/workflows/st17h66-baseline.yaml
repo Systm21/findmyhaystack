@@ -1,0 +1,50 @@
+name: ST17H66 family GCC baseline
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'firmware/st17h66b/**'
+      - 'firmware/platform/**'
+      - '.github/workflows/st17h66-baseline.yaml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  arm-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test ELF verification
+        run: python3 -m unittest discover -s firmware/st17h66b/tests -v
+      - name: Install public ARM toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
+          dpkg-query -W gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
+      - name: Compile independent portable objects for Cortex-M0
+        run: |
+          for src in tick_deadline power_lease; do
+            arm-none-eabi-gcc -mcpu=cortex-m0 -mthumb -mfloat-abi=soft \
+              -std=c99 -ffreestanding -fno-builtin -Os -Wall -Wextra -Werror \
+              -c "firmware/platform/$src.c" -o "/tmp/fmh-$src.o"
+            arm-none-eabi-readelf -h -A "/tmp/fmh-$src.o"
+          done
+      - name: Check out pinned external LED example
+        uses: actions/checkout@v7
+        with:
+          repository: biemster/st17h66_blinky
+          ref: 00a3a7d29815ff98f797ec6ed643e9563ac196e6
+          path: external-st17-blinky
+          persist-credentials: false
+      - name: Check out pinned CMSIS headers
+        uses: actions/checkout@v7
+        with:
+          repository: ARM-software/CMSIS_5
+          ref: 2b7495b8535bdcb306dac29b9ded4cfb679d7e5c
+          path: external-cmsis5
+          persist-credentials: false
+      - name: Qualify external non-radio reference example
+        run: python3 firmware/st17h66b/check_blinky.py --blinky external-st17-blinky --cmsis external-cmsis5

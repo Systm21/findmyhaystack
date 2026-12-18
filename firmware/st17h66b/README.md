@@ -1,6 +1,6 @@
 # ST17H66B: qualification of the hardware target
 
-Status: **research / vendor SDK blocked (not a firmware build target)**.
+Status: **ST17H66 family GCC example under qualification; exact ST17H66B SDK and board still unverified**.
 
 This is a chip-specific qualification record, not a working port or a claim that the
 hardware participates in either Apple or Google finding networks.
@@ -104,8 +104,8 @@ next contact point than an independently repackaged vendor SDK.
 
 A third-party discussion from 2022 mentions archive names `ST17H66_SDK` and
 `BLE5_ST17H66`. These names are search leads, not verified or vetted packages;
-we do not use code or links from third-party tracking projects as a firmware
-dependency. The copyright on a vendor application note alone does not grant
+we do not use them as firmware dependencies. The separate community LED
+example described below is evaluated externally only. The copyright on a vendor application note alone does not grant
 permission to copy the SDK into this repository.
 
 ### Procurement leads
@@ -149,3 +149,30 @@ redistribution. Pin the verified archive hash in a future locally supplied build
 manifest. Only after these checks should CI add a real target with a documented
 toolchain and an unambiguous supported board name. Failed or missing checks must
 remain a hard block, not a passing host-mock build.
+
+
+## Community GCC reference (independent of vendor SDK acceptance)
+
+The user supplied [issue #5](https://github.com/biemster/FindMy/issues/5).
+Its subsequent January 2023 comment reports a working GCC LED example.
+The repository was inspected and the exact source revisions recorded:
+
+| Repository | Pinned commit | Status |
+|---|---|---|
+| [ST17H66_SDK](https://github.com/biemster/ST17H66_SDK) | `019b881e43da6730ea24977fd6c8a20532f36763` | SDK tree exists; B support and redistribution unclear |
+| [BLE5_ST17H66](https://github.com/biemster/BLE5_ST17H66) | `6a068c71cae76379b1e93b4a76b3d0401d03b6b1` | SDK 3.0.9 tree; Keil-oriented |
+| [ble-st17h66_fw_power_consumption](https://github.com/biemster/ble-st17h66_fw_power_consumption) | `ace5ceed5faa3f29f09e9bdf82958825d57c3a47` | Example application, not measured current evidence |
+| [st17h66_blinky](https://github.com/biemster/st17h66_blinky) | `00a3a7d29815ff98f797ec6ed643e9563ac196e6` | Non-radio LED / timer / sleep example, GCC source |
+| [CMSIS_5](https://github.com/ARM-software/CMSIS_5) | `2b7495b8535bdcb306dac29b9ded4cfb679d7e5c` | Pinned CMSIS 5.9.0 headers |
+
+The new CI gate evaluates the referenced LED example as published, without
+copying external source, prebuilt binaries or SDK code into our repository.
+It verifies the checkout revisions and exact source hashes, compiles and
+links with ARM GCC using the example's own specified ABI and linker map,
+checks the ELF and deletes temporary output. It does not invoke the external
+flasher, run target code, or publish binaries. Public source availability is
+not proof of permission to redistribute; confirm licensing before adopting
+any SDK code or distributing derived firmware. The example uses fixed ROM
+symbols and a community linker map, so successful compilation does not
+establish compatibility with an exact B revision or a safe runtime design.
+The original vendor acceptance gates above still apply to supported firmware.
