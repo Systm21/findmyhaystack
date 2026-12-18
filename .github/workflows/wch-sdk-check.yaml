@@ -270,3 +270,10 @@ jobs:
           test -n "$cc" && test -x "$cc"
           python3 firmware/wch/ch592_integrated_check.py --sdk-root external-ch592-sdk \
             --cc "$cc" --size "${cc%gcc}size" --nm "${cc%gcc}nm"
+
+      - name: Link non-radio active and sleep measurement variants
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          python3 firmware/wch/check_sleep_measure.py --sdk-root external-ch592-sdk \
+            --cc "$cc" --size "${cc%gcc}size" --nm "${cc%gcc}nm"
