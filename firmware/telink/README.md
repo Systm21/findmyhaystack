@@ -86,3 +86,39 @@ in the current environment, and no actual B85 build or hardware test has run.
 
 The official sources do not establish this project's compatibility with
 either location network, current component costs or achieved energy savings.
+
+## Reproducible compiler qualification
+
+The manufacturer now publishes a Linux TC32 development container in
+[GitHub Packages](https://github.com/orgs/telink-semi/packages/container/telink-dev-tc32/768243833?tag=1.0.0),
+also referenced by its [official VS Code extension documentation](https://doc.telink-semi.cn/doc/en/software/res/tools/vscode_ext/telink_vscode_ext_ug_en/#telink-docker-usage).
+The reviewed version 1.0.0 has immutable digest
+`sha256:b624c09e880cfc39d8d034062097b6bfeecab91c816fcc32fccd611eafe8d85a`.
+The new separate CI gate uses that digest rather than a mutable tag.
+
+`check_sdk.py` validates the Git revision, input hashes, clean checkout,
+B85 target configuration and required build directories before using any
+compiler. `check_gpio_example.py` then checks the compiler version, the exact
+vendor C options and two untouched GPIO application translation units. It
+requires little-endian relocatable TC32 ELF objects, verified using the
+matching objdump; it never links the proprietary driver library, executes
+the vendor post-build steps or exports an image.
+
+CI runs the independently pinned SDK and compiler image with read-only
+mounts, networking disabled during compilation, no device access or
+credentials, no extra Linux capabilities, and temporary output. There is
+no cache or artifact publication of the compiler, SDK or resulting objects.
+The manufacturer publishes the container, but the individual compiler and
+library redistribution terms still require review.
+
+A locally authorized compiler installation may also be used:
+
+```sh
+python3 firmware/telink/check_sdk.py --sdk-root /path/to/tc_platform_sdk
+python3 firmware/telink/check_gpio_example.py --sdk-root /path/to/tc_platform_sdk \
+  --cc /path/to/tc32-elf-gcc
+```
+
+A passing compile gate will qualify only those two C translation units.
+Startup assembly, linking, runtime, power and physical board behavior remain
+independent qualification steps. This is not a flashable Telink firmware.
