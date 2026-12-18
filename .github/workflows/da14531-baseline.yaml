@@ -36,3 +36,11 @@ jobs:
             -ffreestanding -fno-builtin -std=c99 -Os -Wall -Wextra -Werror \
             -c firmware/platform/power_lease.c -o /tmp/fmh-arm-power.o
           arm-none-eabi-readelf -h -A /tmp/fmh-arm-power.o
+          arm-none-eabi-gcc -mcpu=cortex-m0plus -mthumb -mfloat-abi=soft \
+            -ffreestanding -fno-builtin -std=c99 -Os -Wall -Wextra -Werror \
+            -c firmware/platform/adc_session.c -o /tmp/fmh-arm-adc.o
+          arm-none-eabi-readelf -h -A /tmp/fmh-arm-adc.o
+      - name: Run portable integration and synthetic ARM link fixture
+        run: |
+          python3 firmware/da14531/check_arch_integration.py --host
+          python3 firmware/da14531/check_arch_integration.py

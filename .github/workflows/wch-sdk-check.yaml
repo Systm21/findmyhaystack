@@ -242,3 +242,18 @@ jobs:
           test -n "$cc" && test -x "$cc"
           python3 firmware/wch/check_neutral_ble_lab.py --sdk-root external-ch592-sdk \
             --cc "$cc" --size "${cc%gcc}size" --nm "${cc%gcc}nm"
+
+      - name: Compile portable ADC transaction for WCH RV32
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          "$cc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -std=gnu99 -Os -Wall -Wextra -Werror \
+            -c firmware/platform/adc_session.c -o /tmp/fmh-rv32-adc.o
+          "${cc%gcc}size" /tmp/fmh-rv32-adc.o
+
+      - name: Validate opt-in CH592 ADC diagnostic and vendor providers
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          python3 firmware/wch/ch592_adc_check.py --sdk-root external-ch592-sdk \
+            --cc "$cc" --size "${cc%gcc}size" --nm "${cc%gcc}nm"

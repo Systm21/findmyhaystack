@@ -95,6 +95,42 @@ The archive check additionally accepts `--archive PATH --expected-sha256 HASH`
 as a pair. It never downloads anything; do not share license credentials
 or vendor SDK files.
 
+### Portable timer and power-lease integration link fixture
+
+`arch_selftest.c` exercises the existing portable time-deadline and power
+lease implementations as an ordinary C function. It uses synthetic ticks,
+checks rollover/expiration and ambiguity, and verifies that a logical clock
+failure or failed release cannot make an outstanding resource appear idle.
+No actual peripheral, radio or sleep configuration occurs.
+
+The host executes the self-test, while the independent Cortex-M0+ check links
+the same function and actual portable implementations as a freestanding,
+**non-bootable synthetic fixture**. The linker specification deliberately
+uses an unrelated synthetic region, not the silicon memory map. There is
+no reset handler, vector table, stack initialization, device header,
+board startup, hardware timer or vendor SDK. A small fixture-only helper
+source provides compiler-generated memory-clear/copy entry points following
+the [Arm runtime ABI](https://github.com/ARM-software/abi-aa/blob/main/rtabi32/rtabi32.rst);
+it is not a replacement C library or a DA14531 runtime. The check rejects
+unexpected architecture, unresolved symbols, writable or out-of-region
+load segments and non-Thumb entry. The temporary ELF is neither bootable
+nor retained, converted or exported.
+
+Run from the repository root:
+
+```sh
+python3 -m unittest discover -s firmware/da14531/tests -v
+python3 firmware/da14531/check_arch_integration.py --host
+python3 firmware/da14531/check_arch_integration.py
+```
+
+The host check uses a C11 compiler available as `cc`; the cross-link check
+requires the same GNU Arm compiler/readelf as the ABI baseline. The portable
+logic host test and synthetic ELF validator unit tests passed locally.
+Actual Arm compile/link and execution were not possible in the local
+environment (no GNU Arm toolchain or SDK); the cross-link gate is intended
+for CI, not as evidence of actual MCU support or current consumption.
+
 ### Exact SDK6 sample selection preflight
 
 The [vendor's Blinky instructions](https://lpccs-docs.renesas.com/UM-B-117-DA14531-Getting-Started-With-The-Pro-Development-Kit/07_Your_First_Applications/Your_First_Applications.html)

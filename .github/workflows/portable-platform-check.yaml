@@ -32,3 +32,7 @@ jobs:
             -I firmware/platform firmware/platform/radio_lab.c \
             firmware/platform/tests/test_radio_lab.c -o /tmp/fmh-radio-lab-test
           /tmp/fmh-radio-lab-test
+          gcc -std=c99 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            firmware/platform/adc_session.c firmware/platform/power_lease.c \
+            firmware/platform/tick_deadline.c firmware/platform/tests/test_adc_session.c -o /tmp/fmh-adc-session-test
+          /tmp/fmh-adc-session-test

@@ -453,3 +453,18 @@ automatic startup. A software timer bounds the diagnostic session and
 the state tracks stop confirmation and uncertain failures. Physical RF
 shutdown and power draw must be verified externally. CI executes host
 SDK mocks and compiles a separate WCH object; no tracker is linked.
+
+## CH58x family PWM build gate
+
+The pinned openwch/ch583 SDK selection guide documents CH582M and CH582F,
+but the unchanged PWM example uses CH583 startup and its own linker and
+pins. The new `ch58x_vendor_example.py` checks the pinned manufacturer
+source and builds an ephemeral CH583 PWM ELF with the WCH compiler.
+It provides family-level build evidence only, not CH582 board compatibility,
+functional or power results. No target execution or binaries are exported.
+
+The opt-in CH592 ADC diagnostic wraps the existing battery calibration and
+lab read routines and performs a one-shot measurement under an explicit
+local owner initiation contract. See `ch592_adc_diagnostic.md` for board,
+supply, timing, verification and isolated build requirements. The host mocks
+and SDK object check do not verify real electrical behavior.

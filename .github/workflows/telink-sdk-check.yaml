@@ -71,3 +71,17 @@ jobs:
             --mount "type=bind,source=$PWD/external-tc-platform-sdk,target=/sdk,readonly" \
             --env HOME=/tmp \
             --entrypoint /bin/bash "$TC32_IMAGE" /checks/compile_pm_container.sh
+      - name: Link unchanged vendor PM sleep example
+        run: |
+          set -euo pipefail
+          sources=$(mktemp)
+          report=$(mktemp)
+          trap 'rm -f "$sources" "$report"' EXIT
+          python3 firmware/telink/check_pm_link_inputs.py --sdk-root external-tc-platform-sdk > "$sources"
+          docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges \
+            --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m \
+            --mount "type=bind,source=$PWD/firmware/telink,target=/checks,readonly" \
+            --mount "type=bind,source=$PWD/external-tc-platform-sdk,target=/sdk,readonly" \
+            --env HOME=/tmp --entrypoint /bin/bash "$TC32_IMAGE" \
+            /checks/build_pm_lab.sh < "$sources" | tee "$report"
+          python3 firmware/telink/check_link_report.py "$report"

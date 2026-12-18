@@ -48,3 +48,20 @@ confirmation requires independently verified physical isolation. This
 module does not send anything, schedule advertisements or implement any
 network-specific behavior. It is not connected to the tracker application
 or to the CH592-specific diagnostic.
+
+## Nonblocking ADC transaction
+
+`adc_session` combines the generic timer and resource lease to permit
+event-driven neutral ADC diagnostics without blocking while a conversion is
+pending. The hardware adapter supplies prompt start/poll/stop callbacks and
+owns hardware selection, calibration and reference settling. The state
+machine keeps a result private until the driver has confirmed conversion
+and peripheral shutdown; start rejection, conversion error, clock anomaly,
+timeout and manual cancellation all enter cleanup. A cleanup failure
+latches the ADC fault and prevents a new session even with a different
+guard until explicit recovery on the original guard. A caller must actually
+reset the hardware and verify release before supplying that confirmation.
+
+The host tests use synthetic samples and clock wraparound. This module is
+not wired into existing tracker firmware and no physical current reduction
+is established. A backend must be separately qualified on its exact silicon.

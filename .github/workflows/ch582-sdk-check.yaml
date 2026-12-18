@@ -1,10 +1,11 @@
-name: CH582 candidate SDK declaration check
+name: CH58x family SDK and CH582 candidate check
 on:
   push:
     branches: [develop]
     paths:
       - 'firmware/wch/ch582_sdk_probe.c'
       - 'firmware/wch/check_ch582_sdk.py'
+      - 'firmware/wch/ch58x_vendor_example.py'
       - '.github/workflows/ch582-sdk-check.yaml'
   workflow_dispatch:
 permissions:
@@ -28,3 +29,18 @@ jobs:
         run: |
           gcc --version
           python3 firmware/wch/check_ch582_sdk.py --sdk-root external-ch58x-sdk
+
+      - name: Fetch pinned WCH toolchain
+        uses: actions/checkout@v7
+        with:
+          repository: Community-PIO-CH32V/toolchain-riscv-linux
+          ref: fde267fb356efc11dee4c48ea58a1fd6dc787603
+          path: external-wch-toolchain
+          persist-credentials: false
+          lfs: true
+      - name: Compile/link unmodified CH583 family PWM example
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          python3 firmware/wch/ch58x_vendor_example.py --sdk-root external-ch58x-sdk \
+            --cc "$cc" --size "${cc%gcc}size"
