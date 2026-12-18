@@ -6,6 +6,6 @@
 /* Read-only B85 system timer adapter for awake laboratory diagnostics.
  * Call after vendor startup initializes the board. No assumption of clock
  * continuity across power transitions; no interrupts or register writes. */
-uint32_t fmh_b85_clock_now(void);
+#include "b85_clock_raw.h"
 bool fmh_b85_ms_to_ticks(uint32_t milliseconds, uint32_t *ticks);
 #endif
