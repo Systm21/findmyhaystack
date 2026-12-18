@@ -127,3 +127,11 @@ The published container does not contain Python 3; CI performs Python/Git
 metadata checks on the host and calls the equivalent Bash compile-only
 probe `compile_gpio_container.sh` inside the isolated container. Local use
 of the Python compile script remains supported.
+
+**Toolchain version discrepancy:** The pinned official image actually reports
+`4.5.1.tc32-elf-1.5` from `tc32-elf-gcc -dumpversion`, not the GCC 4.3
+series specified by the platform SDK release notes. The CI container probe
+now requires this exact observed version and qualifies it as a separate
+compiler candidate. A successful test is preliminary compatibility evidence
+only, not evidence that the SDK vendor recommends 4.5.1. The local Python
+probe retains the documented GCC 4.3 requirement.

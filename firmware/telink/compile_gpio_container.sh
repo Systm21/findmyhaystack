@@ -12,7 +12,7 @@ printf 'Compiler resolved: %s\n' "$cc"
 "$cc" --version
 version=$("$cc" -dumpversion)
 printf 'Compiler dumpversion: %s\n' "$version"
-[[ "$version" =~ ^4\.3(\.[0-9]+)?([[:space:]-].*)?$ ]]
+test "$version" = "4.5.1.tc32-elf-1.5"
 objdump="$(dirname "$cc")/tc32-elf-objdump"
 if [ ! -x "$objdump" ]; then
   objdump=$(command -v tc32-elf-objdump || true)
