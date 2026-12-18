@@ -390,3 +390,31 @@ python3 firmware/wch/check_ble_example.py --sdk-root /path/to/ch592 \
   --cc /path/to/riscv-wch-elf-gcc --size /path/to/riscv-wch-elf-size \
   --nm /path/to/riscv-wch-elf-nm
 ```
+
+## CH582 candidate: separate CH58x family declaration check
+
+CH582 is not interchangeable with CH592. A separate external
+[openwch/ch583 SDK snapshot](https://github.com/openwch/ch583/tree/bd508ad7ceed48377619837051412a651952857f)
+is pinned to commit `bd508ad7ceed48377619837051412a651952857f`.
+The vendor repository is labeled CH583, so the CH58x family declaration
+check does not itself establish support for every CH582 silicon variant.
+The probe verifies the exact header Git blob
+`e28e94c55be6297be4872aae65b0e76d883a25a5`, timer units, message/event
+widths, scheduler declarations and plain BLE role-state declarations.
+The header was retrieved from the pinned SDK and the probe passed locally
+using GCC syntax-only compilation.
+
+```sh
+git clone https://github.com/openwch/ch583.git /path/to/ch583
+git -C /path/to/ch583 checkout bd508ad7ceed48377619837051412a651952857f
+python3 firmware/wch/check_ch582_sdk.py --sdk-root /path/to/ch583
+```
+
+A separate CI workflow checks the pinned external SDK and rejects modified
+headers. No WCH SDK code is copied into this repository, no functions are
+called, and no library is linked. Next gates are exact CH582 silicon and
+board selection, manufacturer-confirmed SDK compatibility and toolchain,
+unchanged non-radio example compile/link, and laboratory confirmation of
+clock, flash, ADC, power and owner/safety behavior. Do not copy the CH592
+DataFlash geometry, power registers or linker map to CH582 by assumption.
+No production target, measured current or compatibility is established.

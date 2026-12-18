@@ -1,0 +1,88 @@
+# Telink TLSR825x (B85) qualification notes
+
+**Status: source/documentation reviewed; uncompiled, unflashed, unsupported.**
+This is a plan for a standalone non-location hardware diagnostic, not firmware
+for an Apple or Google location network. No SDK code, archives, toolchain,
+firmware image or protocol-specific implementation is included.
+
+## Verified SDK snapshots
+
+Telink identifies the TLSR825x as B85, a TC32-core device family. Do not select
+the RISC-V `tl_platform_sdk` or reuse the CH592 RISC-V compiler. The vendor
+release notes require the TC32 ELF GCC 4.3 toolchain; Telink IoT Studio or its
+VS Code extension provide the documented development environment.
+
+| Purpose | Repository and inspected revision | Release / board |
+|---|---|---|
+| Initial, non-radio driver qualification | [tc_platform_sdk](https://github.com/telink-semi/tc_platform_sdk/tree/560fb334878028136150abfa3738a5af682349a7) | V3.6.1; B85 EVK C1T139A30_V1_2 |
+| Later generic BLE stack qualification | [tc_ble_sdk](https://github.com/telink-semi/tc_ble_sdk/tree/94f7414739dd43a588e7f54af59048ef29d6abb8) | V4.0.2.5(PR); B85 EVKs C1T139A30_V1_2 and C1T139A3_V2_0 |
+
+The second release identifies its platform baseline as V3.5.2. Treat these
+as **separate SDK snapshots**, not interchangeable sets of headers or binary
+libraries. The release-note version is an observed vendor statement, not an
+independent test or recommendation to ship a pre-release.
+
+## Source and build entry points
+
+The pinned platform SDK contains an unchanged, non-BLE GPIO demonstration and
+a board-specific build target:
+
+- [B85_Driver_Demo_cmake.json](https://github.com/telink-semi/tc_platform_sdk/blob/560fb334878028136150abfa3738a5af682349a7/cmake_configs/B85_Driver_Demo_cmake.json):
+  inspect the `GPIO_Demo` target. It specifies `MCU_CORE_B85=1`, GNU C99,
+  TC32-GCC, packed structures and short enums/wchar, startup assembly, the
+  `project/tlsr_tc32/B85/boot.link` linker script and the `driver` library.
+  These options define the vendor ABI; a host GCC build cannot qualify it.
+- [GPIO_Demo/main.c](https://github.com/telink-semi/tc_platform_sdk/blob/560fb334878028136150abfa3738a5af682349a7/demo/vendor/GPIO_Demo/main.c)
+  and [GPIO_Demo/app.c](https://github.com/telink-semi/tc_platform_sdk/blob/560fb334878028136150abfa3738a5af682349a7/demo/vendor/GPIO_Demo/app.c):
+  unmodified platform initialization and test application.
+- [Platform release notes](https://github.com/telink-semi/tc_platform_sdk/blob/560fb334878028136150abfa3738a5af682349a7/doc/tc_platform_sdk_Release_Note.md)
+  and [vendor setup guide](https://doc.telink-semi.cn/doc/en/software/res/sdk/driver/getting_started/platform_sdk_get_started_en/).
+
+For eventual peripheral abstraction, the *separate* BLE SDK snapshot has
+inspected B85 declarations in
+[stimer.h](https://github.com/telink-semi/tc_ble_sdk/blob/94f7414739dd43a588e7f54af59048ef29d6abb8/tc_ble_sdk/drivers/B85/stimer.h),
+[adc.h](https://github.com/telink-semi/tc_ble_sdk/blob/94f7414739dd43a588e7f54af59048ef29d6abb8/tc_ble_sdk/drivers/B85/adc.h),
+[pm.h](https://github.com/telink-semi/tc_ble_sdk/blob/94f7414739dd43a588e7f54af59048ef29d6abb8/tc_ble_sdk/drivers/B85/lib/include/pm.h)
+and its [B85 linker script](https://github.com/telink-semi/tc_ble_sdk/blob/94f7414739dd43a588e7f54af59048ef29d6abb8/tc_ble_sdk/build/B85/boot.link).
+These establish that relevant timer, battery ADC and sleep interfaces exist;
+their timing, safe operating conditions and retention semantics are not yet
+verified by execution. See the [BLE release notes](https://github.com/telink-semi/tc_ble_sdk/blob/94f7414739dd43a588e7f54af59048ef29d6abb8/doc/tc_ble_sdk_Release_Note.md)
+and [getting-started documentation](https://github.com/telink-semi/tc_ble_sdk/blob/94f7414739dd43a588e7f54af59048ef29d6abb8/doc/tc_ble_sdk_get_started_en.md).
+
+## Qualification sequence
+
+1. Obtain the vendor toolchain and check its version, provenance, download
+   integrity and terms. Pin exact compiler and source revisions. Do not
+   silently substitute a GCC for another architecture.
+2. Build the unchanged platform GPIO example using its vendor target;
+   record flags, compiler identity and section sizes. Initially restrict
+   automated testing to object/ELF build validation, with no distributed binary.
+3. On an identified B85 board with its own supported debugger/programmer,
+   verify boot, GPIO and clock behavior. Vendor documentation recommends
+   Programmer V3/BDT; do not assume an existing ARM SWD probe is suitable.
+4. Qualify timer rollover, reset handling, storage bounds and voltage-aware
+   flash protection, then validate ADC readings against calibrated bench
+   measurements. Check flash size and retention RAM for the exact chip and
+   linker layout; never infer these from a module seller's generic B85 label.
+5. Measure sleep/wake behavior, active and idle current, retention integrity
+   and wake latency using a current profiler, fixed conditions and repeated
+   runs. Maintain vendor calibration, power and flash safeguards; no inferred
+   battery-life claims are justified.
+6. Only after these gates, consider isolated generic BLE diagnostics on owned
+   equipment with a neutral non-location payload, independent RF verification
+   and documented owner shutdown. Network compatibility, unwanted-tracker
+   detection and privacy/safety compliance require independent qualification.
+
+## Licensing and limits
+
+Both official README files declare Apache-2.0 for their projects. The BLE
+SDK also provides a [per-file license list](https://github.com/telink-semi/tc_ble_sdk/blob/94f7414739dd43a588e7f54af59048ef29d6abb8/license_list.txt).
+That list contains Apache-marked source files but does not establish licensing
+for every compiled archive or external tool. Review the exact SDK files,
+binary-library terms, toolchain redistribution terms and compatibility with
+this project's license before distributing a combined firmware. Keep SDKs
+external to this repository in the meantime. No TC32 toolchain was available
+in the current environment, and no actual B85 build or hardware test has run.
+
+The official sources do not establish this project's compatibility with
+either location network, current component costs or achieved energy savings.

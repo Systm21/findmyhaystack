@@ -1,0 +1,30 @@
+name: CH582 candidate SDK declaration check
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'firmware/wch/ch582_sdk_probe.c'
+      - 'firmware/wch/check_ch582_sdk.py'
+      - '.github/workflows/ch582-sdk-check.yaml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ch582-header:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch pinned external CH58x family SDK
+        uses: actions/checkout@v7
+        with:
+          repository: openwch/ch583
+          ref: bd508ad7ceed48377619837051412a651952857f
+          path: external-ch58x-sdk
+          persist-credentials: false
+      - name: Check declarations only
+        run: |
+          gcc --version
+          python3 firmware/wch/check_ch582_sdk.py --sdk-root external-ch58x-sdk
