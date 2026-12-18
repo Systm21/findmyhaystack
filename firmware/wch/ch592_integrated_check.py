@@ -63,7 +63,7 @@ def verify_symbols(elf, nm):
     required = (
         '_start', 'main', '_highcode_vma_start', '_highcode_vma_end',
         '_highcode_lma', '_data_vma', '_edata', '_data_lma', '_sbss',
-        '_ebss', '_susrstack', '_eusrstack', 'fmh_ch592_integrated_status',
+        '_ebss', '_eusrstack', 'fmh_ch592_integrated_status',
         'MEM_BUF', 'fmh_owner_sample', 'fmh_wch_diag_begin',
         'fmh_wch_diag_cancel', 'fmh_wch_diag_get_status',
         'CH59x_BLEInit', 'HAL_Init', 'HAL_TimeInit', 'BLE_LibInit',
@@ -76,11 +76,15 @@ def verify_symbols(elf, nm):
     missing = set(required) - a.keys()
     if missing:
         raise ValueError(f'Missing integrated target symbols: {sorted(missing)}')
-    if a['_start'] != 0 or a['_eusrstack'] != RAM_END or a['_susrstack'] != RAM_END - STACK_BYTES:
+    if a['_start'] != 0 or a['_eusrstack'] != RAM_END:
         raise ValueError('Unexpected pinned entry or stack location')
+    # GNU ld PROVIDE symbols may be absent when unreferenced. Use the same
+    # pinned stack extent checked by the non-radio lab, without relaxing it.
+    if '_susrstack' in a and a['_susrstack'] != RAM_END - STACK_BYTES:
+        raise ValueError('Unexpected emitted stack base')
     if not (RAM_START == a['_highcode_vma_start'] <= a['_highcode_vma_end']
             <= a['_data_vma'] <= a['_edata'] <= a['_sbss'] <= a['_ebss']
-            <= a['_susrstack']):
+            <= RAM_END - STACK_BYTES):
         raise ValueError('Static memory through BSS exceeds stack boundary')
     for start, end, lma in (('_highcode_vma_start', '_highcode_vma_end', '_highcode_lma'),
                             ('_data_vma', '_edata', '_data_lma')):
