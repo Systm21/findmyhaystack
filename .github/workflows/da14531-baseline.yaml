@@ -31,3 +31,8 @@ jobs:
             -ffreestanding -fno-builtin -std=c99 -Os -Wall -Wextra -Werror \
             -c firmware/platform/tick_deadline.c -o /tmp/fmh-arm-timer.o
           arm-none-eabi-readelf -h -A /tmp/fmh-arm-timer.o
+
+          arm-none-eabi-gcc -mcpu=cortex-m0plus -mthumb -mfloat-abi=soft \
+            -ffreestanding -fno-builtin -std=c99 -Os -Wall -Wextra -Werror \
+            -c firmware/platform/power_lease.c -o /tmp/fmh-arm-power.o
+          arm-none-eabi-readelf -h -A /tmp/fmh-arm-power.o

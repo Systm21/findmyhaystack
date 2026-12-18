@@ -81,3 +81,71 @@ Secondary distributor / mirrored material; do not treat as sole authority for de
   <https://www.sramsun.com/list-818-1.html>
 - Manufacturer-authored older family datasheet mirrored by device.report:
   <https://device.report/m/03491725473879d8fd7aec47ddb3bc580535fba01a1649b671a1914d3a8bd4b8.pdf>
+
+## SDK and hardware sourcing follow-up (2026-12-18)
+
+The manufacturer's additional document portal is a real public lead:
+<https://doc.lenze.club/>. It identifies itself as Lenze's 17Hxx development
+documentation repository. Its public crawler-visible index does not enumerate
+downloadable SDK archives. A manufacturer-authored family ADC application note
+is separately indexed and readable:
+<https://doc.lenze.club/public/store/17H6X%28Flash%29/%E3%80%9006%E3%80%91%E5%BC%80%E5%8F%91%E6%96%87%E6%A1%A3/ST17H65_66_ADC_Application_Note.pdf>.
+This confirms that family-level developer documentation exists. It does **not**
+establish exact B silicon support, an approved compiler version, the full SDK
+artifact, or redistribution rights.
+
+The manufacturer's current family product page:
+<https://www.lenzetech.com/stProduct/ST17H66> includes reference materials,
+file-download and development-kit sections but did not expose an exact ST17H66B
+kit identifier, SDK version, download archive or license in the retrievable
+content. Its development-document index lists ST17H66 Datasheet v1.5
+(2026-08-20), without an exact B SDK row. The document portal is a stronger
+next contact point than an independently repackaged vendor SDK.
+
+A third-party discussion from 2022 mentions archive names `ST17H66_SDK` and
+`BLE5_ST17H66`. These names are search leads, not verified or vetted packages;
+we do not use code or links from third-party tracking projects as a firmware
+dependency. The copyright on a vendor application note alone does not grant
+permission to copy the SDK into this repository.
+
+### Procurement leads
+
+A Dutch retailer lists a generic ST17H66 USB-C development board
+(HE1074-615), advertised at EUR 13.95 with 7 units in stock in the search
+index's October 2026 crawl:
+<https://www.hobbyelectronica.nl/en/product/st17h66-development-bord/>.
+This is an indicative retailer listing, not a confirmed current inventory,
+shipment quote, vendor-approved board, or identification of the fitted B SKU.
+Ask the retailer to confirm package markings, exact B silicon revision,
+schematic, USB programming bridge, and whether a bare board without a USB bridge
+can be used for power profiling. Re-check live price and stock before purchasing.
+The chip distributor lists the B SKU, but no independently confirmed quantity,
+unit price or training kit. There is also a third-party board-design project
+at <https://oshwhub.com/ttyounger/h66>; not adopted or verified here.
+
+### Reproducible, code-free SDK acceptance gate
+
+Do not pretend that the generic Cortex-M0 architecture selects a working
+compiler, ABI or application layout. No Arm compiler was found in the local
+environment (`arm-none-eabi-gcc` and `clang` were not on PATH at the
+time of investigation), and even an available compiler would not prove
+Lenze SDK compatibility. We therefore do not create an executable build
+gate tied to a guessed toolchain. Once the manufacturer supplies a compatible
+SDK, require and record the following evidence **before enabling CI**:
+
+| Gate | Required evidence/result |
+|---|---|
+| SDK origin | Vendor distribution URL or vendor ticket, exact release, SHA-256 of archive |
+| License | Terms for local compilation, publishing derived original source and distributable output; separate permission for any vendor binary/source redistribution |
+| Target | Vendor-supported ST17H66B silicon/package/revision, board and programming documentation |
+| Build | SDK-documented host OS, compiler and exact version; exact example build command and linker/memory map supplied by vendor |
+| Test | Clean local build of vendor non-RF GPIO/timer example, ELF/map artifacts and reproducible clean build log |
+| Flash | Vendor-documented flashing route on identified development hardware; verification after power cycle |
+| Runtime | GPIO behavior, timer cadence and documented wake behavior; no use of undocumented ROM or peripheral interfaces |
+| Consumption | Raw measurement trace for independent non-RF active/sleep/wake states with debug bridge and board parasitics accounted for |
+
+Keep the SDK outside the repository unless its license explicitly permits
+redistribution. Pin the verified archive hash in a future locally supplied build
+manifest. Only after these checks should CI add a real target with a documented
+toolchain and an unambiguous supported board name. Failed or missing checks must
+remain a hard block, not a passing host-mock build.

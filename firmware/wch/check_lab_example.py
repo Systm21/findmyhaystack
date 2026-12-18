@@ -24,7 +24,7 @@ STACK_BYTES = 512
 
 HERE = Path(__file__).resolve().parent
 LAB_SOURCES = tuple(HERE / n for n in ('ch592_lab_main.c',
-                                      'wch_battery.c', 'wch_sleep_plan.c'))
+                                      'wch_battery.c', 'wch_sleep_plan.c')) + (HERE.parent / 'platform/power_lease.c',)
 
 
 def within_region(start, length):

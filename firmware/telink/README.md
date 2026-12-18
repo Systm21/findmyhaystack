@@ -168,3 +168,12 @@ writes or radio operations are performed by the adapter. Host tests check
 conversion and wrap/expiry behavior; TC32 CI compiles all three modules
 against the pinned platform SDK. Hardware timing and continuity during
 sleep still require measurement.
+
+## Stock vendor PM_Demo compilation
+
+The CI gate verifies the pinned B85 vendor PM_Demo project metadata,
+source hashes and unmodified default 32 kHz RC wake-up suspend profile.
+It then compiles the vendor main and application translation units and
+checks the TC32 ELF objects and SDK power-management symbol references.
+This is compile-only qualification; no PM demo is linked, run or exported.
+It does not establish wake-up reliability, retained RAM or current draw.

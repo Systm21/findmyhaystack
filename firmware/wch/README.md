@@ -436,3 +436,20 @@ python3 firmware/wch/check_lab_example.py --sdk-root /path/to/ch592 \
   --cc /path/to/riscv-wch-elf-gcc --size /path/to/riscv-wch-elf-size \
   --nm /path/to/riscv-wch-elf-nm
 ```
+
+The synthetic CH592 lab additionally checks the portable power resource
+guard for acquisition, fault on unconfirmed cleanup, and explicit
+recovery. The result uses failure-mask bit 6. This is a mock scenario,
+not actual ADC operation or deep-sleep qualification.
+
+## Opt-in neutral BLE SDK diagnostic
+
+`wch_ble_lab_diagnostic.c` uses the pinned SDK broadcaster and TMOS
+interfaces, guarded by `FMH_CH592_NEUTRAL_BLE_LAB=1`. Its fixed
+`BLE-LAB` payload is not a location-network advertisement. It requires
+an exclusive initialized lab harness, local physical owner initiation
+and a separate physical stop/cutoff control; there is no firmware main or
+automatic startup. A software timer bounds the diagnostic session and
+the state tracks stop confirmation and uncertain failures. Physical RF
+shutdown and power draw must be verified externally. CI executes host
+SDK mocks and compiles a separate WCH object; no tracker is linked.

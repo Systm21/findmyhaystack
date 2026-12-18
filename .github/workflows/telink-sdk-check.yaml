@@ -61,3 +61,13 @@ jobs:
             --mount "type=bind,source=$PWD/external-tc-platform-sdk,target=/sdk,readonly" \
             --env HOME=/tmp \
             --entrypoint /bin/bash "$TC32_IMAGE" /checks/compile_clock_adapter.sh
+      - name: Verify pinned vendor PM demo metadata
+        run: python3 firmware/telink/check_pm_sdk.py --sdk-root external-tc-platform-sdk
+      - name: Compile stock B85 timer suspend example
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m \
+            --mount "type=bind,source=$PWD/firmware/telink,target=/checks,readonly" \
+            --mount "type=bind,source=$PWD/external-tc-platform-sdk,target=/sdk,readonly" \
+            --env HOME=/tmp \
+            --entrypoint /bin/bash "$TC32_IMAGE" /checks/compile_pm_container.sh

@@ -6,9 +6,10 @@
  */
 #include "wch_battery.h"
 #include "wch_sleep_plan.h"
+#include "../platform/power_lease.h"
 
 /* Debugger diagnostic word: 0 before startup, 0x4c4142ff while evaluating,
- * 0x4c414200 + failure mask (bits 0..5) when evaluation is complete.
+ * 0x4c414200 + failure mask (bits 0..6) when evaluation is complete.
  * This is not a hardware or power-consumption measurement. */
 volatile uint32_t fmh_ch592_lab_status;
 
@@ -40,6 +41,15 @@ static uint32_t selftest(void)
     if (fmh_wch_plan_sleep(&limits, 100, 99, &plan)
         || plan.trigger != 0 || plan.sleep_ticks != 0)
         failed |= 1u << 5;
+    fmh_power_lease guard;
+    fmh_power_init(&guard, 0);
+    if (!fmh_power_acquire(&guard, FMH_POWER_ADC) ||
+        fmh_power_can_idle(&guard) ||
+        fmh_power_release(&guard, FMH_POWER_ADC, false) ||
+        fmh_power_can_idle(&guard) ||
+        !fmh_power_recover(&guard, FMH_POWER_ADC, true) ||
+        !fmh_power_can_idle(&guard))
+        failed |= 1u << 6;
     return failed;
 }
 

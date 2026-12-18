@@ -12,7 +12,7 @@ flags=(-O2 -fpack-struct -fshort-enums -finline-small-functions
        -I/sdk/demo/vendor/common/common -I/sdk/demo/vendor/common/B85/flash_internal_private_func
        -I/sdk/common -DMCU_CORE_B85=1 -std=gnu99 -fshort-wchar -fms-extensions
        -ffunction-sections -fdata-sections)
-for src in /checks/b85_clock.c /checks/b85_clock_math.c /platform/tick_deadline.c; do
+for src in /checks/b85_clock.c /checks/b85_clock_math.c /platform/tick_deadline.c /platform/power_lease.c; do
   obj="$(basename "$src" .c).o"
   "$cc" "${flags[@]}" -c "$src" -o "$obj"
   info=$("$objdump" -f "$obj")
@@ -20,4 +20,4 @@ for src in /checks/b85_clock.c /checks/b85_clock_math.c /platform/tick_deadline.
   grep -q 'file format elf32-littletc32' <<< "$info"
   grep -Eq 'architecture:[[:space:]]*tc32([[:space:],]|$)' <<< "$info"
 done
-echo 'PASS Telink clock adapter and portable one-shot timer TC32 objects'
+echo 'PASS Telink clock adapter and portable platform service TC32 objects'

@@ -24,3 +24,11 @@ jobs:
           gcc -std=c99 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
             firmware/telink/b85_clock_math.c firmware/telink/tests/test_b85_clock_math.c -o /tmp/fmh-b85-clock-test
           /tmp/fmh-b85-clock-test
+
+          gcc -std=c99 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            firmware/platform/power_lease.c firmware/platform/tests/test_power_lease.c -o /tmp/fmh-power-test
+          /tmp/fmh-power-test
+          gcc -std=c99 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            -I firmware/platform firmware/platform/radio_lab.c \
+            firmware/platform/tests/test_radio_lab.c -o /tmp/fmh-radio-lab-test
+          /tmp/fmh-radio-lab-test

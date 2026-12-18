@@ -95,6 +95,60 @@ The archive check additionally accepts `--archive PATH --expected-sha256 HASH`
 as a pair. It never downloads anything; do not share license credentials
 or vendor SDK files.
 
+### Exact SDK6 sample selection preflight
+
+The [vendor's Blinky instructions](https://lpccs-docs.renesas.com/UM-B-117-DA14531-Getting-Started-With-The-Pro-Development-Kit/07_Your_First_Applications/Your_First_Applications.html)
+confirm the exact Keil project file:
+
+```text
+projects/target_apps/peripheral_examples/blinky/Keil_5/blinky.uvprojx
+```
+
+The example is designed for ordinary LED/UART laboratory diagnostics.
+Renesas supplies the project as part of SDK6, not an independently
+redistributable standalone source tree. Public SDK6 examples still require
+the licensed SDK download. The publicly documented
+[Zephyr DA14531 Pmod shield](https://docs.zephyrproject.org/latest/boards/shields/renesas_us159_da14531evz/doc/index.html)
+requires another Zephyr host MCU and an HCI-capable module image, so is
+not evidence of a native DA14531 Zephyr SDK.
+
+Use the new `preflight_blinky.py` after obtaining the SDK through Renesas:
+
+```sh
+python3 firmware/da14531/preflight_blinky.py --sdk-root /path/to/authorized/SDK6 inventory
+```
+
+This reports the SHA-256 of the specific project XML and exact Keil target,
+device, and toolset metadata from the file. Review the project against the
+vendor documentation and actual board, and record the selected values
+locally. A later check compares those expected values:
+
+```sh
+python3 firmware/da14531/preflight_blinky.py --sdk-root /path/to/authorized/SDK6 preflight \
+  --expected-project-sha256 "$BLINKY_PROJECT_SHA256" \
+  --target "$KEIL_TARGET" --device "$KEIL_DEVICE" --toolset "$KEIL_TOOLSET" \
+  --authorized-sdk
+```
+
+The attestation option means the developer has independently reviewed access
+and build rights. It is not a license verifier. The check rejects missing,
+changed, malformed or external project files, mismatched selections and
+unsupported device metadata. Generic DA14531 device metadata does not
+establish the -00/-01 silicon variant; verify that separately. The project
+digest does not establish SDK tree integrity, version or vendor provenance.
+A new project schema or generic target label may require reviewing and
+updating the inventory parser for that licensed SDK release.
+
+This tool runs neither Keil nor vendor build hooks. Once metadata and SDK
+license gates pass, manually inspect build options including scatter file,
+compiler, debug settings and any project custom commands, select the
+correct target in Keil and perform the documented build-only action (F7).
+Keep build output and SDK files local; verify zero compile/link errors and
+review map/ELF architecture and memory usage before debugging or loading the
+example to any hardware. The test suite checks synthetic project metadata
+and fail-closed behavior; no actual licensed project or build is available
+here.
+
 ## Prioritized qualification gates
 
 1. **Non-radio reproducible build (P0).** Obtain licensed SDK6, record its

@@ -5,6 +5,7 @@ on:
     branches: [develop]
     paths:
       - 'firmware/wch/**'
+      - 'firmware/platform/**'
       - 'firmware/nrf5x/main.c'
       - 'firmware/nrf5x/fmh*.h'
       - 'firmware/nrf5x/battery*.h'
@@ -89,7 +90,8 @@ jobs:
         run: |
           gcc -std=gnu99 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
             -DFMH_CH592_HOST_TEST firmware/wch/ch592_lab_main.c \
-            firmware/wch/wch_battery.c firmware/wch/wch_sleep_plan.c -o /tmp/fmh-ch592-lab-host
+            firmware/wch/wch_battery.c firmware/wch/wch_sleep_plan.c \
+            firmware/platform/power_lease.c -o /tmp/fmh-ch592-lab-host
           /tmp/fmh-ch592-lab-host
 
   rv32-core:
@@ -232,4 +234,11 @@ jobs:
           cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
           test -n "$cc" && test -x "$cc"
           python3 firmware/wch/check_lab_example.py --sdk-root external-ch592-sdk \
+            --cc "$cc" --size "${cc%gcc}size" --nm "${cc%gcc}nm"
+
+      - name: Validate opt-in neutral CH592 diagnostic and SDK surface
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          python3 firmware/wch/check_neutral_ble_lab.py --sdk-root external-ch592-sdk \
             --cc "$cc" --size "${cc%gcc}size" --nm "${cc%gcc}nm"
