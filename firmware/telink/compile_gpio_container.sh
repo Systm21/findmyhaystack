@@ -1,6 +1,6 @@
 #!/bin/bash
 # Called only after host-side pinned SDK verification, with read-only mounts.
-set -euo pipefail
+set -euxo pipefail
 cc=$(command -v tc32-elf-gcc || true)
 if [ -z "$cc" ]; then
   mapfile -t compilers < <(find /opt -name tc32-elf-gcc -print)
@@ -8,12 +8,22 @@ if [ -z "$cc" ]; then
   cc="${compilers[0]}"
 fi
 test -x "$cc"
-cc=$(readlink -f "$cc")
-objdump="$(dirname "$cc")/tc32-elf-objdump"
-test -x "$objdump"
-version=$("$cc" -dumpversion)
-[[ "$version" =~ ^4\.3(\.[0-9]+)?$ ]]
+printf 'Compiler resolved: %s\n' "$cc"
 "$cc" --version
+version=$("$cc" -dumpversion)
+printf 'Compiler dumpversion: %s\n' "$version"
+[[ "$version" =~ ^4\.3(\.[0-9]+)?([[:space:]-].*)?$ ]]
+objdump="$(dirname "$cc")/tc32-elf-objdump"
+if [ ! -x "$objdump" ]; then
+  objdump=$(command -v tc32-elf-objdump || true)
+fi
+if [ -z "$objdump" ] || [ ! -x "$objdump" ]; then
+  mapfile -t dumpers < <(find /opt -name tc32-elf-objdump -print)
+  test "${#dumpers[@]}" -eq 1
+  objdump="${dumpers[0]}"
+fi
+test -x "$objdump"
+printf 'Objdump resolved: %s\n' "$objdump"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
