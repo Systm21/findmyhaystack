@@ -135,3 +135,22 @@ now requires this exact observed version and qualifies it as a separate
 compiler candidate. A successful test is preliminary compatibility evidence
 only, not evidence that the SDK vendor recommends 4.5.1. The local Python
 probe retains the documented GCC 4.3 requirement.
+
+## Full vendor GPIO link qualification
+
+The build gate additionally reconstructs the pinned GPIO example from its
+42 original C/assembly translation units, preserving its documented
+compiler options, startup mode, original linker script and driver library.
+It checks the TC32 executable format, zero entry address, representative
+sections and unresolved symbols. A disposable ELF and linker map are used
+only inside the offline container and deleted afterwards; no image is
+extracted or distributed, and no devices are connected.
+
+`check_link_report.py` independently validates the selected flash-mode
+startup, vector/ramcode alignment, retention and static SRAM placement
+against the pinned script's assertions. Only selected linker symbols and
+size information leave the container. See [LINKER_NOTES.md](LINKER_NOTES.md)
+for interpretation and limitations. These checks do not qualify physical
+RAM/flash limits for an arbitrary TLSR825x module, startup execution or
+power behavior. The compiler version discrepancy and licensing constraints
+above still apply.
