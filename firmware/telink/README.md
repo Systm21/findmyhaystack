@@ -154,3 +154,17 @@ for interpretation and limitations. These checks do not qualify physical
 RAM/flash limits for an arbitrary TLSR825x module, startup execution or
 power behavior. The compiler version discrepancy and licensing constraints
 above still apply.
+
+## First read-only hardware adapter
+
+`b85_clock.c` reads the pinned B85 SDK's 16 MHz system timer via
+`clock_time()`. `b85_clock_math.c` converts whole milliseconds to ticks
+with an explicit half-wrap bound, avoiding overflow. The independent
+`firmware/platform/tick_deadline.c` provides a one-shot, wrap-aware timer
+for continuously running modulo-32-bit counters; the caller must invalidate
+it if sleep/reset/clock reconfiguration can interrupt that clock. This is
+not an application RTC, BLE scheduler or physical wake timer. No register
+writes or radio operations are performed by the adapter. Host tests check
+conversion and wrap/expiry behavior; TC32 CI compiles all three modules
+against the pinned platform SDK. Hardware timing and continuity during
+sleep still require measurement.

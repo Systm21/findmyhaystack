@@ -85,6 +85,13 @@ jobs:
             firmware/wch/wch_ble_role_observation.c firmware/wch/tests/test_wch_ble_role_observation.c -o /tmp/fmh-wch-ble-role-test
           /tmp/fmh-wch-ble-role-test
 
+      - name: Run integrated CH592 non-radio lab self-test on host
+        run: |
+          gcc -std=gnu99 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            -DFMH_CH592_HOST_TEST firmware/wch/ch592_lab_main.c \
+            firmware/wch/wch_battery.c firmware/wch/wch_sleep_plan.c -o /tmp/fmh-ch592-lab-host
+          /tmp/fmh-ch592-lab-host
+
   rv32-core:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -218,4 +225,11 @@ jobs:
           cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
           test -n "$cc" && test -x "$cc"
           python3 firmware/wch/check_ble_example.py --sdk-root external-ch592-sdk \
+            --cc "$cc" --size "${cc%gcc}size" --nm "${cc%gcc}nm"
+
+      - name: Link non-radio CH592 battery and sleep lab
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          python3 firmware/wch/check_lab_example.py --sdk-root external-ch592-sdk \
             --cc "$cc" --size "${cc%gcc}size" --nm "${cc%gcc}nm"

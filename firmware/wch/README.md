@@ -418,3 +418,21 @@ unchanged non-radio example compile/link, and laboratory confirmation of
 clock, flash, ADC, power and owner/safety behavior. Do not copy the CH592
 DataFlash geometry, power registers or linker map to CH582 by assumption.
 No production target, measured current or compatibility is established.
+
+## CH592 non-radio integrated lab
+
+The laboratory entry point `ch592_lab_main.c` exercises the battery
+calibration and RTC sleep planning functions with synthetic inputs. Host
+CI executes the self-test, while `check_lab_example.py` links the same
+entry point against pinned vendor startup code and checks the resulting
+ELF and memory bounds. It does not initialize BLE, read a real ADC,
+enter sleep, write flash or produce a distributed image. No power
+or hardware behavior is established by these checks.
+
+Use the same pinned SDK and compiler as the vendor GPIO example:
+
+```sh
+python3 firmware/wch/check_lab_example.py --sdk-root /path/to/ch592 \
+  --cc /path/to/riscv-wch-elf-gcc --size /path/to/riscv-wch-elf-size \
+  --nm /path/to/riscv-wch-elf-nm
+```

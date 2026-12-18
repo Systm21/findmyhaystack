@@ -4,6 +4,7 @@ on:
     branches: [develop]
     paths:
       - 'firmware/telink/**'
+      - 'firmware/platform/**'
       - '.github/workflows/telink-sdk-check.yaml'
   workflow_dispatch:
 permissions:
@@ -51,3 +52,12 @@ jobs:
             --env HOME=/tmp \
             --entrypoint /bin/bash "$TC32_IMAGE" /checks/build_gpio_lab.sh | tee "$report"
           python3 firmware/telink/check_link_report.py "$report"
+      - name: Compile real B85 clock adapter and shared timer
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m \
+            --mount "type=bind,source=$PWD/firmware/telink,target=/checks,readonly" \
+            --mount "type=bind,source=$PWD/firmware/platform,target=/platform,readonly" \
+            --mount "type=bind,source=$PWD/external-tc-platform-sdk,target=/sdk,readonly" \
+            --env HOME=/tmp \
+            --entrypoint /bin/bash "$TC32_IMAGE" /checks/compile_clock_adapter.sh

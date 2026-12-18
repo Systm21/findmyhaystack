@@ -1,6 +1,6 @@
 # Renesas DA14531 qualification plan
 
-**Status: documentation and source review only.** No DA14531 adapter,
+**Status: documentation and qualification tooling prepared.** No DA14531 adapter,
 compiled SDK example, flashable image, measured current, or location-network
 support is available. SDK6 is an externally obtained dependency; do not
 commit it or a linked image. This plan covers ordinary non-location laboratory
@@ -55,6 +55,45 @@ the chosen variant/module and quantity have not been verified.
   public CI network- and SDK-independent pending that review. Initially use
   an authorized local developer installation for SDK qualification; do not
   add download credentials, accept agreements automatically or use mirrors.
+
+## Offline preflight and compile-only qualification
+
+These independent, SDK-free tools serve as initial gate checks:
+
+- `check_arm_baseline.py` invokes GNU Arm Embedded GCC to compile
+  `arm_abi_probe.c` for the Cortex-M0+ and checks its relocatable ELF
+  architecture, EABI version, Thumb ISA and calling convention. The source
+  is freestanding and uses no SDK, drivers or board settings. The check
+  does not link, run, flash or establish hardware/SDK compatibility.
+- `check_local_sdk.py` checks the documented SDK6 peripheral project
+  layout of a locally supplied, authorized SDK root. It requires the
+  Blinky, Timer0 General, Battery Level and SPI Flash example directories
+  with Keil project files. It does not infer a supported SDK version or
+  validate a license, nor invoke any SDK code. Optionally compare an SDK
+  archive with a locally recorded SHA-256; matching a caller-supplied hash
+  is not manufacturer authenticity or verification of the extracted tree.
+  The paths are from the
+  [UM-B-119 peripheral example documentation](https://lpccs-docs.renesas.com/UM-B-119_DA14585-DA14531_SW_Platform_Reference/Peripheral%20Example%20Applications/Peripheral%20Example%20Applications.html).
+
+Run from the repository root with Python 3.10+ and the GNU Arm toolchain
+installed; for a generic Ubuntu CI runner the distribution packages
+`gcc-arm-none-eabi` and `binutils-arm-none-eabi` supply the probe tools.
+This is not a replacement for the vendor-supported SDK6 toolchain.
+
+```sh
+python3 -m unittest discover -s firmware/da14531/tests -v
+python3 firmware/da14531/check_arm_baseline.py
+python3 firmware/da14531/check_local_sdk.py --sdk-root /path/to/authorized/SDK6
+```
+
+Unit tests exercise parser logic and preflight with synthetic objects,
+attributes, example directories and archive hashes. They do not establish
+a successful cross-compilation or SDK build. The current development
+environment contains neither GNU Arm Embedded nor an authorized SDK6
+checkout; verify both in the respective CI and local licensed gates.
+The archive check additionally accepts `--archive PATH --expected-sha256 HASH`
+as a pair. It never downloads anything; do not share license credentials
+or vendor SDK files.
 
 ## Prioritized qualification gates
 

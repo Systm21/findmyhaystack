@@ -1,0 +1,26 @@
+name: Portable platform services
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'firmware/platform/**'
+      - 'firmware/telink/b85_clock*'
+      - 'firmware/telink/tests/test_b85_clock_math.c'
+      - '.github/workflows/portable-platform-check.yaml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable-timer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          gcc -std=c99 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            firmware/platform/tick_deadline.c firmware/platform/tests/test_tick_deadline.c -o /tmp/fmh-tick-test
+          /tmp/fmh-tick-test
+          gcc -std=c99 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+            firmware/telink/b85_clock_math.c firmware/telink/tests/test_b85_clock_math.c -o /tmp/fmh-b85-clock-test
+          /tmp/fmh-b85-clock-test
