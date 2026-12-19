@@ -279,3 +279,10 @@ jobs:
           test -n "$cc" && test -x "$cc"
           python3 firmware/wch/check_sleep_measure.py --profile ch592-reference --sdk-root external-ch592-sdk \
             --cc "$cc" --size "${cc%gcc}size" --nm "${cc%gcc}nm"
+
+      - name: Link opt-in CH592 non-radio ADC bench
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          python3 firmware/wch/check_adc_bench.py --sdk-root external-ch592-sdk \
+            --cc "$cc" --size "${cc%gcc}size" --nm "${cc%gcc}nm"
