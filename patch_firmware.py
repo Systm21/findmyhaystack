@@ -108,6 +108,17 @@ def _find_unique(data, marker, what):
     return first
 
 
+def _checked_nrf_credential(value, length, label):
+    if not isinstance(value, (bytes, bytearray, memoryview)):
+        raise PatchError(f'{label} must contain exactly {length} bytes')
+    value = bytes(value)
+    if len(value) != length:
+        raise PatchError(f'{label} must contain exactly {length} bytes')
+    if value == bytes(length) or value == bytes([255]) * length:
+        raise PatchError(f'{label} must not be empty or erased')
+    return value
+
+
 def patch_nrf_firmware(firmware, apple_keys=(), apple_interval_minutes=0, google_eid=None,
                        google_eik=None, google_pair_date=None, now=None, google_interval_ms=None,
                        apple_adv_interval_ms=None, network_interval_s=None):
@@ -125,7 +136,12 @@ def patch_nrf_firmware(firmware, apple_keys=(), apple_interval_minutes=0, google
     """
     firmware = bytearray(firmware)
     log = []
-    apple_keys = list(apple_keys)
+    apple_keys = [_checked_nrf_credential(key, APPLE_KEY_LEN, 'Apple key')
+                  for key in apple_keys]
+    if google_eid is not None:
+        google_eid = _checked_nrf_credential(google_eid, GOOGLE_EID_LEN, 'Google EID')
+    if google_eik is not None:
+        google_eik = _checked_nrf_credential(google_eik, GOOGLE_EIK_LEN, 'Google identity key')
     if google_eid is not None and google_eik is not None:
         raise PatchError('Give either a static Google EID or a rolling identity key, not both')
     if apple_keys:

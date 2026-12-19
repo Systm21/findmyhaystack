@@ -12,7 +12,7 @@ from fmh_studio.api import Api, _public_tag  # noqa: E402
 
 BLANK = b'SD' * 50 + patch_firmware.APPLE_MARKER + bytes(49 * 28) + patch_firmware.GOOGLE_MARKER \
     + patch_firmware.CONFIG_MARKER + bytes(48)
-APPLE = {'keys': [{'public': 'A' * 38 + '==', 'hashed': 'h'}]}
+APPLE = {'keys': [{'public': 'B' + 'A' * 37 + '==', 'hashed': 'h'}]}
 GOOGLE = {'eid': '11' * 20}
 
 
@@ -65,7 +65,7 @@ def test_network_interval_that_is_no_longer_offered(build):
 
 def test_flashing_again_with_other_settings_keeps_the_identity(build, monkeypatch):
     rolling = {'eik': bytes(range(32)).hex(), 'pairDate': 1000, 'rolling': True, 'id': 'g1'}
-    apple = {'keys': [{'public': chr(65 + i) + 'A' * 37 + '==', 'private': f'p{i}'} for i in range(3)], 'interval': 15}
+    apple = {'keys': [{'public': chr(66 + i) + 'A' * 37 + '==', 'private': f'p{i}'} for i in range(3)], 'interval': 15}
     t = tag(apple=apple, google=rolling, appId=7, color='#0A84FF', flashed=1, flashedPower={'googleInterval': 200})
 
     def image(now):
@@ -93,7 +93,7 @@ def test_unknown_values_fall_back_to_the_default():
 
 def test_rolling_google_keys_keep_their_place(build):
     firmware = patch_firmware.patch_nrf_firmware(
-        BLANK, apple_keys=[bytes(28)] * 2, apple_interval_minutes=15, google_eik=bytes(range(32)), google_pair_date=100,
+        BLANK, apple_keys=[bytes([1]) * 28, bytes([2]) * 28], apple_interval_minutes=15, google_eik=bytes(range(32)), google_pair_date=100,
         now=1100, google_interval_ms=200, apple_adv_interval_ms=5000, network_interval_s=5)[0]
     block = firmware[firmware.index(patch_firmware.CONFIG_MARKER) + 16:]
     assert struct.unpack_from('<BBHI', block) == (1, 0, 15, 1000)
@@ -106,7 +106,7 @@ def test_rolling_google_keys_keep_their_place(build):
                                      {'network_interval_s': 61}, {'google_interval_ms': 99}])
 def test_impossible_intervals_are_refused(options):
     with pytest.raises(patch_firmware.PatchError):
-        patch_firmware.patch_nrf_firmware(BLANK, apple_keys=[bytes(28)], google_eid=bytes(20), **options)
+        patch_firmware.patch_nrf_firmware(BLANK, apple_keys=[bytes([1]) * 28], google_eid=bytes([2]) * 20, **options)
 
 
 def test_studio_knows_what_the_tag_still_sends():
@@ -133,3 +133,4 @@ def test_set_power_changes_one_setting_and_refuses_others():
     assert not api.set_power('t', {'networkInterval': 5})['ok']
     assert not api.set_power('t', {'name': 'x'})['ok']
     assert api._store.tag['power']['networkInterval'] == 20
+

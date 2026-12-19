@@ -114,6 +114,8 @@ static uint32_t google_counter_window = 0xFFFFFFFF; // rotation window of the cu
 
 /* Work requested by the tick timer (interrupt context), done in the main loop */
 static volatile bool pending_tick = false;
+/* A malformed configuration or failed identity preparation latches silent until reset. */
+static bool app_fault = false;
 
 static uint32_t cfg_u16(int offset)
 {
@@ -162,6 +164,55 @@ static bool key_is_empty(int index)
     return true;
 }
 
+/* Reject erased/empty credential slots before starting a radio. This is a
+ * structural corruption check, not validation of network ownership. */
+static bool blank_credential(const volatile uint8_t *bytes, unsigned count)
+{
+    bool zero = true;
+    bool erased = true;
+    for (unsigned i = 0; i < count; ++i)
+    {
+        zero = zero && bytes[i] == 0;
+        erased = erased && bytes[i] == 0xff;
+    }
+    return zero || erased;
+}
+
+static bool configuration_valid(void)
+{
+    /* Bytewise comparisons keep the post-build patch marker unique. */
+    if (fmh_config[0] != 'F' || fmh_config[1] != 'M' || fmh_config[2] != 'H' ||
+        fmh_config[3] != '_' || fmh_config[4] != 'C' || fmh_config[5] != 'O' ||
+        fmh_config[6] != 'N' || fmh_config[7] != 'F' || fmh_config[8] != 'I' ||
+        fmh_config[9] != 'G' || fmh_config[10] != '_' || fmh_config[11] != 'V' ||
+        fmh_config[12] != '1' || fmh_config[13] != '!' ||
+        fmh_config[14] != '!' || fmh_config[15] != '!' ||
+        (fmh_config[CFG_FLAGS] & ~CFG_FLAG_GOOGLE_ROLLING) ||
+        fmh_config[17] || fmh_config[62] || fmh_config[63])
+        return false;
+
+    bool gap = apple_key_is_placeholder();
+    for (int i = gap ? 1 : 0; i < MAX_KEYS; ++i)
+    {
+        if (key_is_empty(i))
+        {
+            gap = true;
+            if (i == 0)
+                return false;
+        }
+        else if (gap || blank_credential((const volatile uint8_t *)public_key[i],
+                                         APPLE_KEY_LENGTH))
+            return false;
+    }
+
+    if (fmh_config[CFG_FLAGS] & CFG_FLAG_GOOGLE_ROLLING)
+        return google_eid_is_placeholder() &&
+               !blank_credential(&fmh_config[CFG_GOOGLE_EIK], FMDN_EIK_LENGTH);
+
+    return google_eid_is_placeholder() ||
+           !blank_credential((const volatile uint8_t *)google_eid, FINDHUB_EID_LENGTH);
+}
+
 static void prepare_apple_key(void)
 {
     char key[APPLE_KEY_LENGTH];
@@ -192,6 +243,7 @@ static bool update_rolling_eid(void)
     }
     if (!fmdn_compute_eid(google_eik, counter, eid))
     {
+        app_fault = true;
         return false;
     }
     google_counter_window = window;
@@ -262,6 +314,12 @@ static void process_tick(void)
         {
             changed = true;
         }
+        if (app_fault)
+        {
+            /* Do not continue advertising a stale or unprepared identity. */
+            stopAdvertisement();
+            return;
+        }
         if (seconds_since_clock_save >= CLOCK_SAVE_INTERVAL_SECONDS)
         {
             seconds_since_clock_save = 0;
@@ -285,6 +343,13 @@ void fmh_app_init(void)
 {
     uint32_t interval_minutes;
 
+    if (!configuration_valid())
+    {
+        /* Nordic idle still requires an enabled SoftDevice. No advertising. */
+        init_ble();
+        app_fault = true;
+        return;
+    }
     apple_enabled = !apple_key_is_placeholder();
     google_rolling = (fmh_config[CFG_FLAGS] & CFG_FLAG_GOOGLE_ROLLING) != 0;
     google_enabled = google_rolling || !google_eid_is_placeholder();
@@ -335,6 +400,8 @@ void fmh_app_init(void)
         /* After a reset the clock continues from the last saved value */
         google_counter = saved > flashed ? saved : flashed;
         update_rolling_eid();
+        if (app_fault)
+            return;
     }
     else if (google_enabled)
     {
@@ -365,7 +432,7 @@ void fmh_app_init(void)
 
 void fmh_app_step(void)
 {
-    if (pending_tick)
+    if (!app_fault && pending_tick)
     {
         pending_tick = false;
         process_tick();

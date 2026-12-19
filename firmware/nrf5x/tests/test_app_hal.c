@@ -15,6 +15,8 @@ static void (*on_tick)(void *);
 static bool is_google, has_addr, has_data, active;
 static int interval;
 static unsigned apple_frames, google_frames;
+static bool rolling_start_failure, rolling_late_failure;
+static unsigned crypto_calls;
 
 void init_ble(void) { assert(++calls_init == 1); }
 void stopAdvertisement(void) { assert(calls_init == 1); calls_stop++; active = false; has_addr = has_data = false; }
@@ -46,13 +48,19 @@ void tick_timer_start(uint32_t seconds, void (*handler)(void *))
     on_tick = handler;
 }
 void power_manage(void) { /* external platform owns dispatch */ }
-uint32_t fmh_hal_clock_load(void) { abort(); }
+uint32_t fmh_hal_clock_load(void) { assert(rolling_start_failure || rolling_late_failure); return 0; }
 void fmh_hal_clock_save(uint32_t counter) { (void)counter; abort(); }
 uint8_t fmh_hal_battery_level(void) { calls_battery++; return FMH_BATTERY_UNKNOWN; }
 int fmdn_compute_eid(const uint8_t eik[FMDN_EIK_LENGTH], uint32_t counter, uint8_t eid[FMDN_EID_LENGTH])
 {
-    (void)eik; (void)counter; (void)eid;
-    abort(); /* rolling crypto is tested separately; this harness uses static fixtures only */
+    (void)eik; (void)counter;
+    assert(rolling_start_failure || rolling_late_failure);
+    ++crypto_calls;
+    if (rolling_late_failure && crypto_calls == 1) {
+        memset(eid, 3, FMDN_EID_LENGTH); /* arbitrary host fixture, never transmitted */
+        return 1;
+    }
+    return 0;
 }
 static void step(unsigned count)
 {
@@ -68,11 +76,26 @@ static void step(unsigned count)
 int main(int argc, char **argv)
 {
     assert(argc == 2);
+    rolling_start_failure = !strcmp(argv[1], "rolling_start_failure");
+    rolling_late_failure = !strcmp(argv[1], "rolling_late_failure");
     fmh_app_init();
     fmh_app_step();
     assert(calls_init == 1);
     if (!strcmp(argv[1], "blank")) {
         assert(!active && !calls_start && !calls_stop && !calls_timer && !calls_battery);
+    } else if (!strcmp(argv[1], "invalid")) {
+        assert(!active && !calls_start && !calls_stop && !calls_timer && !calls_battery);
+        fmh_app_step();
+        assert(!calls_start);
+    } else if (rolling_start_failure) {
+        assert(crypto_calls == 1 && !active && !calls_start && !calls_stop && !calls_timer);
+    } else if (rolling_late_failure) {
+        assert(crypto_calls == 1 && active && calls_start == 1 && tick_period == 60);
+        step(18);
+        assert(crypto_calls == 2 && !active && calls_start == 1 && calls_stop == 2);
+        step(100);
+        assert(crypto_calls == 2 && !active && calls_start == 1 && calls_stop == 2);
+        return 0;
     } else if (!strcmp(argv[1], "apple")) {
         assert(active && calls_start == 1 && apple_frames == 1 && interval == 5000);
         assert(calls_timer == 1 && tick_period == 60 && calls_battery == 1);

@@ -9,7 +9,9 @@ import tempfile
 def run_simulator(tmp_path):
     root = Path(__file__).resolve().parents[2]
     base = root / "firmware/nrf5x"
-    patch = runpy.run_path(str(root / "patch_firmware.py"))["patch_nrf_firmware"]
+    patch_module = runpy.run_path(str(root / "patch_firmware.py"))
+    patch = patch_module["patch_nrf_firmware"]
+    patch_error = patch_module["PatchError"]
     exe = tmp_path / "app_sim"
     subprocess.run(
         ["gcc", "-std=gnu99", "-Wall", "-Wextra", "-Werror", "-Wno-attributes",
@@ -27,12 +29,53 @@ def run_simulator(tmp_path):
         "google": {"google_eid": g},
         "dual": {"apple_keys": [a], "google_eid": g},
     }
+    scenarios.update({
+        "rolling_start_failure": {"google_eik": bytes([4]) * 32, "google_pair_date": 0, "now": 0},
+        "rolling_late_failure": {"google_eik": bytes([4]) * 32, "google_pair_date": 0, "now": 0},
+    })
     for name, config in scenarios.items():
         image, _ = patch(binary, **config)
         target = tmp_path / name
         target.write_bytes(image)
         target.chmod(0o700)
         subprocess.run([str(target), name], check=True, timeout=10)
+
+    # Corrupted images are injected only into the host simulator. No real
+    # credentials or target executable/firmware is created.
+    marker = binary.index(b"FMH_CONFIG_V1!!!")
+    apple = binary.index(b"OFFLINEFINDINGPUBLICKEYHERE!")
+    google = binary.index(b"GOOGLE_FINDHUB_EID!!")
+    mutations = (
+        (marker, b"X"),
+        (marker + 16, bytes([128])),
+        (marker + 17, bytes([1])),
+        (marker + 63, bytes([1])),
+        (marker + 16, bytes([1])),  # rolling flag with blank EIK
+        (apple, bytes(28)),
+        (apple, bytes([255]) * 28),
+        (apple + 28, b"X"),  # unused slot after placeholder
+        (google, bytes(20)),
+        (google, bytes([255]) * 20),
+    )
+    for index, (offset, value) in enumerate(mutations):
+        corrupt = bytearray(binary)
+        corrupt[offset:offset + len(value)] = value
+        target = tmp_path / f"bad-{index}"
+        target.write_bytes(corrupt)
+        target.chmod(0o700)
+        subprocess.run([str(target), "invalid"], check=True, timeout=10)
+
+    # The patcher must reject malformed input rather than resize an image
+    # or create a credential slot that the device rejects.
+    for field, length in (("apple_keys", 28), ("google_eid", 20), ("google_eik", 32)):
+        for value in (bytes(length), bytes([255])*length, b"x", b"x"*(length+1)):
+            config = {field: [value] if field == "apple_keys" else value}
+            try:
+                patch(binary, **config)
+            except patch_error:
+                pass
+            else:
+                raise AssertionError(f"Accepted malformed {field}")
 
 
 def test_firmware_app(tmp_path):
@@ -45,4 +88,4 @@ def test_firmware_app(tmp_path):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         run_simulator(Path(directory))
-    print("All 5 simulated firmware scenarios passed")
+    print("All simulated firmware lifecycle and malformed-config cases passed")
