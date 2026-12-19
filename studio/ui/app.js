@@ -86,20 +86,32 @@
       refresh().then(() => {
         const tags = S.state.tags;
         if (tags.length) navigate('tag', tags[tags.length - 1].id); else navigate('home');
-      });
+      }).catch(() => showStoreError());
     } else {
       window.addEventListener('pywebviewready', start, { once: true });
     }
   }
 
+  function showStoreError() {
+    S.state = null;
+    $('#tag-list').replaceChildren();
+    $('#view').textContent = 'Studio could not load its data. Do not start a new collection. Check tags.json or restore a valid backup, then restart Studio.';
+  }
+
   async function refresh() {
-    S.state = await api().get_state();
+    const state = await api().get_state();
+    if (!state || state.storeError || !Array.isArray(state.tags)) {
+      showStoreError();
+      throw new Error('Studio data unavailable');
+    }
+    S.state = state;
     renderSidebar();
   }
 
   // ------------------------------------------------------------------ navigation
 
   function navigate(view, tagId = null) {
+    if (!S.state) return;
     if (tagId !== S.tagId) S.editLook = false;
     S.view = view;
     S.tagId = tagId;
@@ -146,6 +158,7 @@
   // ------------------------------------------------------------------ views
 
   function renderView(animate = false) {
+    if (!S.state) return;
     hideTip();
     const view = $('#view');
     const html = {
@@ -677,6 +690,7 @@
   }
 
   async function handleAction(el, ev) {
+    if (!S.state) return;
     const action = el.dataset.action;
     const d = S.draft;
     const t = tagById(S.tagId);

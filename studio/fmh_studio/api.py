@@ -16,7 +16,7 @@ import uuid
 import webbrowser
 
 from . import flasher, google, keys, paths
-from .store import TagStore
+from .store import TagStore, TagStoreError
 
 logger = logging.getLogger(__name__)
 
@@ -115,6 +115,12 @@ class Api:
 
     def get_state(self):
         try:
+            tags = [_public_tag(t) for t in self._store.all()]
+        except (TagStoreError, KeyError, TypeError, ValueError, AttributeError):
+            # Do not return an empty collection or expose stored key material
+            # in an exception message from a malformed record.
+            return {'storeError': 'Cannot load tags.json. Restore a valid backup or repair the file, then restart Studio.'}
+        try:
             google_status = google.status()
         except Exception as e:
             google_status = {'signedIn': False, 'account': None, 'error': _message(e)}
@@ -128,7 +134,7 @@ class Api:
             'networkIntervals': flasher.NETWORK_INTERVALS_S,
             'firmware': flasher.firmware_status(),
             'google': google_status,
-            'tags': [_public_tag(t) for t in self._store.all()],
+            'tags': tags,
             'dataDir': paths.data_dir(),
         }
 
