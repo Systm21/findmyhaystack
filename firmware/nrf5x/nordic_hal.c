@@ -17,9 +17,10 @@
 #define APP_TIMER_OP_QUEUE_SIZE 4
 APP_TIMER_DEF(m_tick_timer_id);
 
-void stopAdvertisement(void)
+bool stopAdvertisement(void)
 {
-    sd_ble_gap_adv_stop();
+    /* SDK 11 documents INVALID_STATE as ambiguous, not confirmed stop. */
+    return sd_ble_gap_adv_stop() == NRF_SUCCESS;
 }
 
 void tick_timer_start(uint32_t seconds, void (*handler)(void *))

@@ -11,14 +11,20 @@ its idle path remains valid; there is no advertising start or timer start.
 If initial rolling-identity preparation fails, no advertisement is started.
 If it subsequently fails while running, the application requests stop and
 latches the fault until reset; pending timer work must not start another
-advertisement. This is a software fail-closed request, **not** independent
-evidence of physical RF shutdown: the existing void HAL cannot report
-completion. The fixed timer may continue firing after a runtime fault; the
-main loop does not process those ticks. No radio intervals, network formats,
-power settings, or successful key-generation behavior are changed.
+advertisement. The HAL now returns the SDK's stop result. The application
+skips the unnecessary stop before the first start; after a start, it will
+not update the controller's address or data until the SDK returns success.
+Any other response (including INVALID_STATE, which SDK 11 describes as
+ambiguous) latches a fault and leaves shutdown unconfirmed. Existing
+timer ticks retry only stopping; no extra timer or automatic restart is
+introduced. A later successful stop clears the pending stop, not the
+fault. A persistent failure can mean old RF transmissions continue: SDK
+status is not independent proof of RF shutdown. Physical cutoff and board
+RF tests are required. No radio intervals, network formats, power settings,
+or successful key-generation behavior are changed.
 
 The host simulator covers ordinary synthetic configurations, corrupted
-settings/credential slots, startup failure and runtime failure. The patcher
+settings/credential slots, startup failure, runtime failure, transient and persistent stop failure. The patcher
 tests cover empty, erased, short and long inputs. This is structural
 validation, not authentication of the owner, cryptographic verification of
 all provisioned keys, network certification, or proof of unwanted-tracking

@@ -116,6 +116,8 @@ static uint32_t google_counter_window = 0xFFFFFFFF; // rotation window of the cu
 static volatile bool pending_tick = false;
 /* A malformed configuration or failed identity preparation latches silent until reset. */
 static bool app_fault = false;
+static bool advertising_started = false;
+static bool stop_pending = false;
 
 static uint32_t cfg_u16(int offset)
 {
@@ -251,9 +253,27 @@ static bool update_rolling_eid(void)
     return true;
 }
 
+/* The initial start has no prior advertising to stop. After a successful
+ * start, never change the address/data until the SDK reports a stop. */
+static bool stop_current_advertisement(void)
+{
+    if (!advertising_started)
+        return true;
+    if (!stopAdvertisement())
+    {
+        app_fault = true;
+        stop_pending = true;
+        return false;
+    }
+    advertising_started = false;
+    stop_pending = false;
+    return true;
+}
+
 static void advertise_current_network(void)
 {
-    stopAdvertisement();
+    if (app_fault || !stop_current_advertisement())
+        return;
 
     if (current_network == NETWORK_GOOGLE)
     {
@@ -274,6 +294,7 @@ static void advertise_current_network(void)
     {
         startAdvertisement(apple_interval_ms);
     }
+    advertising_started = true;
 }
 
 /* Timer interrupt: only counts, the work is done in the main loop */
@@ -317,7 +338,7 @@ static void process_tick(void)
         if (app_fault)
         {
             /* Do not continue advertising a stale or unprepared identity. */
-            stopAdvertisement();
+            (void)stop_current_advertisement();
             return;
         }
         if (seconds_since_clock_save >= CLOCK_SAVE_INTERVAL_SECONDS)
@@ -432,11 +453,18 @@ void fmh_app_init(void)
 
 void fmh_app_step(void)
 {
-    if (!app_fault && pending_tick)
+    if (!pending_tick)
+        return;
+    pending_tick = false;
+    if (app_fault)
     {
-        pending_tick = false;
-        process_tick();
+        /* Only retry a stop on an existing tick; never clear the fault or
+         * resume advertising, even if a later stop succeeds. */
+        if (stop_pending)
+            (void)stop_current_advertisement();
+        return;
     }
+    process_tick();
 }
 
 #ifndef FMH_EXTERNAL_MAIN

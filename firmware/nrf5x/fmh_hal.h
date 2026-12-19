@@ -10,7 +10,9 @@
 #include <stdint.h>
 
 void init_ble(void);
-void stopAdvertisement(void);
+/* Called only after a start. True means the SDK reports stopped;
+ * false means shutdown is unconfirmed. Never equate request with completion. */
+bool stopAdvertisement(void);
 void setMacAddress(uint8_t *addr, bool random_static);
 void setAdvertisementData(uint8_t *data, uint8_t dlen);
 void startAdvertisement(int interval);

@@ -113,12 +113,10 @@ void init_ble(void)
     CHECK(sd_ble_enable(&ram_start));
 }
 
-void stopAdvertisement(void)
+bool stopAdvertisement(void)
 {
-    if (adv_handle != BLE_GAP_ADV_SET_HANDLE_NOT_SET)
-    {
-        sd_ble_gap_adv_stop(adv_handle);
-    }
+    return adv_handle != BLE_GAP_ADV_SET_HANDLE_NOT_SET &&
+           sd_ble_gap_adv_stop(adv_handle) == NRF_SUCCESS;
 }
 
 void setMacAddress(uint8_t *addr, bool random_static)
@@ -195,3 +193,4 @@ void tick_timer_start(uint32_t seconds, void (*handler)(void *))
     CHECK(sd_nvic_EnableIRQ(RTC1_IRQn));
     TICK_RTC->TASKS_START = 1;
 }
+

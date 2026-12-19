@@ -32,6 +32,9 @@ def run_simulator(tmp_path):
     scenarios.update({
         "rolling_start_failure": {"google_eik": bytes([4]) * 32, "google_pair_date": 0, "now": 0},
         "rolling_late_failure": {"google_eik": bytes([4]) * 32, "google_pair_date": 0, "now": 0},
+        "rolling_stop_failure": {"google_eik": bytes([4]) * 32, "google_pair_date": 0, "now": 0},
+        "stop_failure": {"apple_keys": [a], "google_eid": g},
+        "permanent_stop_failure": {"apple_keys": [a], "google_eid": g},
     })
     for name, config in scenarios.items():
         image, _ = patch(binary, **config)

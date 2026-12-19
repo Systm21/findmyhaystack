@@ -17,12 +17,27 @@ static int interval;
 static unsigned apple_frames, google_frames;
 static bool rolling_start_failure, rolling_late_failure;
 static unsigned crypto_calls;
+static unsigned stop_failures_remaining;
+static bool permanent_stop_failure;
+static unsigned successful_stops;
 
 void init_ble(void) { assert(++calls_init == 1); }
-void stopAdvertisement(void) { assert(calls_init == 1); calls_stop++; active = false; has_addr = has_data = false; }
+bool stopAdvertisement(void)
+{
+    assert(calls_init == 1 && active);
+    calls_stop++;
+    if (permanent_stop_failure || stop_failures_remaining) {
+        if (stop_failures_remaining) --stop_failures_remaining;
+        return false;
+    }
+    successful_stops++;
+    active = false;
+    has_addr = has_data = false;
+    return true;
+}
 void setMacAddress(uint8_t *addr, bool random_static)
 {
-    assert(!active && calls_stop && !has_addr && !has_data);
+    assert(!active && !has_addr && !has_data);
     assert(addr != NULL);
     is_google = random_static;
     has_addr = true;
@@ -36,7 +51,8 @@ void setAdvertisementData(uint8_t *data, uint8_t len)
 void startAdvertisement(int ms)
 {
     assert(!active && has_addr && has_data);
-    assert(calls_stop == ++calls_start);
+    assert(calls_start == successful_stops);
+    ++calls_start;
     if (is_google) google_frames++; else apple_frames++;
     interval = ms;
     active = true;
@@ -68,16 +84,21 @@ static void step(unsigned count)
         assert(on_tick);
         on_tick(NULL);
         fmh_app_step();
-        unsigned starts = calls_start;
+        unsigned starts = calls_start, stops = calls_stop;
         fmh_app_step(); /* no pending timer: no duplicate radio work */
-        assert(calls_start == starts);
+        assert(calls_start == starts && calls_stop == stops);
     }
 }
 int main(int argc, char **argv)
 {
     assert(argc == 2);
     rolling_start_failure = !strcmp(argv[1], "rolling_start_failure");
-    rolling_late_failure = !strcmp(argv[1], "rolling_late_failure");
+    rolling_late_failure = !strcmp(argv[1], "rolling_late_failure") ||
+                           !strcmp(argv[1], "rolling_stop_failure");
+    bool stop_failure = !strcmp(argv[1], "stop_failure");
+    bool rolling_stop_failure = !strcmp(argv[1], "rolling_stop_failure");
+    permanent_stop_failure = !strcmp(argv[1], "permanent_stop_failure");
+    if (stop_failure || rolling_stop_failure) stop_failures_remaining = 2;
     fmh_app_init();
     fmh_app_step();
     assert(calls_init == 1);
@@ -92,9 +113,18 @@ int main(int argc, char **argv)
     } else if (rolling_late_failure) {
         assert(crypto_calls == 1 && active && calls_start == 1 && tick_period == 60);
         step(18);
-        assert(crypto_calls == 2 && !active && calls_start == 1 && calls_stop == 2);
+        if (rolling_stop_failure) {
+            assert(active && calls_start == 1 && calls_stop == 1);
+            step(1);
+            assert(active && calls_start == 1 && calls_stop == 2);
+            step(1);
+            assert(!active && calls_start == 1 && calls_stop == 3);
+        } else {
+            assert(!active && calls_start == 1 && calls_stop == 1);
+        }
+        unsigned stops = calls_stop;
         step(100);
-        assert(crypto_calls == 2 && !active && calls_start == 1 && calls_stop == 2);
+        assert(crypto_calls == 2 && !active && calls_start == 1 && calls_stop == stops);
         return 0;
     } else if (!strcmp(argv[1], "apple")) {
         assert(active && calls_start == 1 && apple_frames == 1 && interval == 5000);
@@ -112,6 +142,23 @@ int main(int argc, char **argv)
     } else if (!strcmp(argv[1], "google")) {
         assert(active && google_frames == 1 && interval == 2000);
         assert(!calls_timer && !calls_battery);
+    } else if (stop_failure || permanent_stop_failure) {
+        assert(active && calls_start == 1 && apple_frames == 1 && !calls_stop);
+        step(1);
+        assert(active && calls_start == 1 && calls_stop == 1 && google_frames == 0);
+        step(1);
+        assert(active && calls_start == 1 && calls_stop == 2 && google_frames == 0);
+        step(1);
+        if (permanent_stop_failure) {
+            assert(active && calls_start == 1 && calls_stop == 3);
+            step(10);
+            assert(active && calls_start == 1 && calls_stop == 13 && !successful_stops);
+        } else {
+            assert(!active && calls_start == 1 && calls_stop == 3 && successful_stops == 1);
+            step(10);
+            assert(!active && calls_start == 1 && calls_stop == 3);
+        }
+        return 0;
     } else if (!strcmp(argv[1], "dual")) {
         assert(active && apple_frames == 1 && interval == 1000);
         assert(calls_timer == 1 && tick_period == 10 && calls_battery == 1);
@@ -122,6 +169,6 @@ int main(int argc, char **argv)
     } else {
         abort();
     }
-    assert(calls_start == calls_stop);
+    assert(calls_start == successful_stops + (active ? 1u : 0u));
     return 0;
 }
