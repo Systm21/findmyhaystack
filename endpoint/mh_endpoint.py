@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 import requests
 
 import mh_config
+from http_auth import authenticate_header
 import google_service
 from register import apple_auth
 
@@ -41,21 +42,8 @@ class ServerHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Private-Network","true")
 
     def authenticate(self):
-        endpoint_user = mh_config.getEndpointUser()
-        endpoint_pass = mh_config.getEndpointPass()
-        if (endpoint_user is None or endpoint_user == "") and (endpoint_pass is None or endpoint_pass == ""):
-            return True
-
-        auth_header = self.headers.get('authorization')
-        if auth_header:
-            auth_type, auth_encoded = auth_header.split(None, 1)
-            if auth_type.lower() == 'basic':
-                auth_decoded = base64.b64decode(auth_encoded).decode('utf-8')
-                username, password = auth_decoded.split(':', 1)
-                if username == endpoint_user and password == endpoint_pass:
-                    return True
-
-        return False
+        return authenticate_header(self.headers.get('authorization'),
+                                   mh_config.getEndpointUser(), mh_config.getEndpointPass())
 
     def do_OPTIONS(self):
         self.send_response(200, "ok")

@@ -16,8 +16,23 @@ def getConfigPath():
     return CONFIG_PATH if os.path.isabs(CONFIG_PATH) else os.path.dirname(script_path) + '/' + CONFIG_PATH
 
 
-config = configparser.ConfigParser()
-config.read(getConfigPath() + '/config.ini')
+def load_config(path):
+    """Missing config is optional; unreadable existing config must fail startup."""
+    settings = configparser.ConfigParser()
+    try:
+        with open(path, 'r') as stream:
+            settings.read_file(stream)
+    except FileNotFoundError:
+        if os.path.lexists(path):
+            raise RuntimeError('config.ini cannot be read; refusing to use default settings') from None
+    except (OSError, UnicodeError, configparser.Error):
+        # Parsing errors can contain the actual configuration line, including
+        # credentials. Do not copy that content into startup logs.
+        raise RuntimeError('config.ini cannot be read; refusing to use default settings') from None
+    return settings
+
+
+config = load_config(getConfigPath() + '/config.ini')
 
 
 def getAnisetteServer():
