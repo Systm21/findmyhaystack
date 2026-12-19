@@ -49,7 +49,7 @@ class LeftBehindDetector(var places: List<SafePlace> = emptyList()) {
 
     data class Outcome(val mode: Mode, val alerts: List<Alert>, val foundAgain: List<String>)
 
-    private class Encounter(val firstSeen: Long, val start: Position?) {
+    private class Encounter(val firstSeen: Long, var start: Position?) {
         var lastSeen = firstSeen
         /** The phone has moved this far while the tag was with it. */
         var travelled = 0.0
@@ -63,6 +63,9 @@ class LeftBehindDetector(var places: List<SafePlace> = emptyList()) {
     private val foundAgain = ArrayList<String>()
     private val positions = ArrayDeque<Position>()
 
+    /** Without a tag around, nobody needs to know where the phone is. */
+    val needsPosition get() = encounters.isNotEmpty()
+
     fun onSeen(tagId: String, now: Long) {
         if (alerted.remove(tagId)) foundAgain.add(tagId)
         val known = encounters[tagId]
@@ -73,9 +76,10 @@ class LeftBehindDetector(var places: List<SafePlace> = emptyList()) {
         known.lastSeen = now
         known.confirmSince = null
         val here = positions.lastOrNull()
-        if (known.start != null && here != null && here.time >= known.firstSeen) {
-            val uncertainty = known.start.accuracy + here.accuracy
-            known.travelled = max(known.travelled, known.start.distanceTo(here) - uncertainty)
+        val start = known.start ?: here.also { known.start = it } // the first position comes after the first sighting
+        if (start != null && here != null && here.time >= known.firstSeen) {
+            val uncertainty = start.accuracy + here.accuracy
+            known.travelled = max(known.travelled, start.distanceTo(here) - uncertainty)
         }
     }
 
@@ -134,6 +138,7 @@ class LeftBehindDetector(var places: List<SafePlace> = emptyList()) {
             alerted.add(tagId)
             iterator.remove()
         }
+        if (!needsPosition) positions.clear() // outdated when the next tag shows up
         return Outcome(mode, alerts, ArrayList(foundAgain).also { foundAgain.clear() })
     }
 

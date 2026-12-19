@@ -165,8 +165,7 @@ class LeftBehindService : Service() {
             Log.i(TAG, "A tag was left behind")
             notifications.showLeftBehind(tag, alert.place, System.currentTimeMillis() - (now - alert.lastSeen))
         }
-        // Other apps only want to know whether the tag is near, not where
-        if (config.tags.any { it.alert }) position.follow(closely = outcome.mode != Mode.CALM) else position.stop()
+        if (detector.needsPosition) position.follow(closely = outcome.mode != Mode.CALM) else position.stop()
         if (outcome.mode == Mode.CONFIRM) {
             scanner.ensure(ScanSettings.SCAN_MODE_LOW_LATENCY)
             wakeLock.acquire(WAKE_MS)
