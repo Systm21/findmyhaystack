@@ -211,19 +211,12 @@ Nordic errata 241 and 276 describe elevated SAADC current involving multiple
 channels; this experiment uses only one channel. Consult the silicon-specific
 errata before approving hardware.
 
-### Portable platform boundary (development)
+### Nordic platform abstraction and host tests
 
 The application now depends on `fmh_hal.h`, rather than the Nordic SDK.
 `nordic_hal.c` owns the existing flash page, legacy SDK timer and battery
 provider. The two existing Nordic radio drivers implement the same contract.
 The existing keys/config marker layout and advertising schedules are unchanged.
-
-A new port must implement the platform interface and validate the target's
-radio stack, sleep and clock behavior, persistent storage, safe battery
-measurement (or return unavailable), and SDK redistribution terms. WCH CH592
-and Telink TLSR825x are candidate targets only: neither is supported or compiled
-by this change. Before enabling a new platform, independently validate its
-network compatibility and unwanted-tracker protections on owned test hardware.
 
 The shared application also exposes `fmh_app_init()` and `fmh_app_step()`
 via `fmh_app.h`. Build the core with `FMH_EXTERNAL_MAIN` only when a platform
@@ -243,4 +236,3 @@ python studio/tests/test_firmware_app.py
 
 This test is also collected by the existing Studio test job. It does not
 validate rolling EID cryptography, asynchronous vendor callbacks or RF behavior.
-See [WCH port assessment](../wch/README.md) for the next platform's open issues.
