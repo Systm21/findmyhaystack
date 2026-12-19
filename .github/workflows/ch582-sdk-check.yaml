@@ -8,6 +8,8 @@ on:
       - 'firmware/wch/ch58x_vendor_example.py'
       - 'firmware/wch/ch592_sleep_measure.c'
       - 'firmware/wch/check_sleep_measure.py'
+      - 'firmware/wch/measurement_bundle.py'
+      - 'firmware/wch/tests/test_measurement_bundle.py'
       - 'firmware/wch/check_lab_example.py'
       - 'firmware/wch/check_vendor_example.py'
       - 'firmware/wch/check_ble_example.py'

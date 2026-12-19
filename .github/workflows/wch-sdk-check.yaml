@@ -34,6 +34,8 @@ jobs:
           ref: d839fa17492cc62d29eef2d2b7e44a6725a23e32
           path: external-ch592-sdk
           persist-credentials: false
+      - name: Test local-only measurement bundle writer
+        run: python3 -m unittest discover -s firmware/wch/tests -p test_measurement_bundle.py -v
       - name: Check declarations only (no link or flash)
         run: |
           gcc --version

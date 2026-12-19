@@ -4,7 +4,7 @@ Two laboratory entry points share exactly one source: variant 0 waits awake
 for a local GPIO event, variant 1 invokes the pinned manufacturer's sleep
 routine once with the retention configuration of the non-radio PM example.
 Neither initializes Bluetooth, transmits, writes credentials or changes the
-existing tracker build. They are static CI link checks, not release binaries.
+existing tracker build. CI performs static link checks only, not release builds.
 
 The SDK's PM example uses PA5 active-low. First verify that this input is
 actually available on the specific board and that its reference circuit is
@@ -53,3 +53,38 @@ that profile for a CH582 board until its exact part, package, startup,
 retention configuration and linker map are independently verified. No
 claim is made that a CH582 has the same physical capacity, that either
 fixture works on a board, or that either can be distributed as a tracker.
+
+## Local inspection bundle
+
+After reviewing the SDK use conditions and the actual reference board
+(including pin circuit, supply and independent cutoff), a developer with
+the pinned external SDK and matching WCH compiler can retain both
+inspected ELF files and linker maps outside the Git checkouts.
+This option is for the isolated neutral measurement only. It is not a
+tracker firmware, does not flash hardware and does not create a release.
+
+Example for the verified CH592 SDK profile; the absolute paths are
+placeholders for the developer's locally installed tools and SDK.
+
+```sh
+python3 firmware/wch/check_sleep_measure.py \
+  --profile ch592-reference --sdk-root /path/to/ch592 \
+  --cc /path/to/bin/riscv-wch-elf-gcc \
+  --size /path/to/bin/riscv-wch-elf-size \
+  --nm /path/to/bin/riscv-wch-elf-nm \
+  --local-output-dir /path/to/new-lab-bundle \
+  --local-bench-reviewed
+```
+
+The last flag attests to the developer's independent review of use rights
+and exact board suitability; it is not a legal or hardware verification.
+The bundle directory must not exist and its parent must exist outside both
+checkouts. The script retains `active.elf`, `sleep.elf` and their linker
+maps only after both variants pass static checks. `manifest.json` records
+the reference profile, SDK revision, toolchain version, source/linker
+hashes and the four SHA-256 file digests. It is inspection metadata, not
+a signed release or authorization. The ELF is suitable for map/debugger
+inspection with the matching vendor tools. Do not select or load a binary
+on a chip solely from its filename. Follow the verified board's vendor
+debug procedures separately; no flash programming commands are run here.
+No local-output mode is allowed in CI and no artifact is uploaded.
