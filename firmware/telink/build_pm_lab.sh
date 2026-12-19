@@ -1,9 +1,15 @@
 #!/bin/bash
-# Unchanged stock vendor PM_Demo timer-suspend link diagnostic.
+# Stock vendor PM_Demo or explicit one-shot non-radio measurement link diagnostic.
 # Invoke only in the isolated pinned manufacturer container, after the
 # host verifier; consume its tracked source inventory on standard input.
 set -euo pipefail
 export LC_ALL=C
+mode=${1:-stock}
+case "$mode" in
+  stock|measure0|measure1) ;;
+  *) echo "Unexpected PM build profile" >&2; exit 2 ;;
+esac
+test "$#" -le 1
 
 cc=$(command -v tc32-elf-gcc || true)
 if [ -z "$cc" ]; then
@@ -82,11 +88,17 @@ for src in "${sources[@]}"; do
   obj="obj/$src.o"
   mkdir -p "$(dirname "$obj")"
   printf 'Compile %s\n' "$src"
-  case "$src" in
+  if [[ "$mode" != stock && "$src" == demo/vendor/PM_Demo/app.c ]]; then
+    "$cc" "${cflags[@]}" -I/sdk/demo/vendor/PM_Demo \
+      "-DFMH_B85_MEASURE=${mode#measure}" -Werror=implicit-function-declaration \
+      -c /checks/b85_suspend_measure.c -o "$obj"
+  else
+    case "$src" in
     *.c) "$cc" "${cflags[@]}" -c "/sdk/$src" -o "$obj" ;;
     *.S) "$cc" "${asmflags[@]}" -c "/sdk/$src" -o "$obj" ;;
     *) echo "Unexpected source suffix: $src" >&2; exit 1 ;;
-  esac
+    esac
+  fi
   test "$(od -An -tx1 -N6 "$obj" | tr -d '[:space:]')" = 7f454c460101
   test "$(od -An -tx1 -j16 -N2 "$obj" | tr -d '[:space:]')" = 0100
   info=$("$objdump" -f "$obj")
@@ -101,7 +113,21 @@ done
 for symbol in cpu_sleep_wakeup cpu_sleep_wakeup_32k_rc pm_tim_recover_32k_rc; do
   grep -Fxq "$symbol" main.undefined
 done
-grep -Fxq cpu_sleep_wakeup app.undefined
+if [[ "$mode" == measure0 ]]; then
+  if grep -Fxq cpu_sleep_wakeup app.undefined; then
+    echo "Unexpected sleep call in active baseline" >&2
+    exit 1
+  fi
+else
+  grep -Fxq cpu_sleep_wakeup app.undefined
+fi
+if [[ "$mode" != stock ]]; then
+  grep -Fxq rc_24m_cal app.undefined
+  if grep -Ei '^(rf_|ble_|blc_ll_|bls_ll_)' app.undefined; then
+    echo "Unexpected RF application references" >&2
+    exit 1
+  fi
+fi
 
 # Match vendor TC32 direct-link template and PM target link script/library.
 # -Map is the sole extra diagnostic option. Deliberately skip vendor
@@ -141,6 +167,11 @@ for symbol in cpu_sleep_wakeup cpu_sleep_wakeup_32k_rc pm_tim_recover_32k_rc; do
   awk -v sym="$symbol" '$3 == sym && $2 !~ /^[Uu]$/ { n++ } END { exit n != 1 }' symbols.txt
   printf 'PASS linked PM symbol: %s\n' "$symbol"
 done
+if [[ "$mode" != stock ]]; then
+  for symbol in fmh_b85_measure_status fmh_b85_measure_wake_result fmh_b85_measure_wake_source; do
+    awk -v sym="$symbol" '$3 == sym && $2 ~ /^[BbDd]$/ { n++ } END { exit n != 1 }' symbols.txt
+  done
+fi
 "$size" -t PM_Demo.elf
 # Parent validation consumes these standardized boundaries. No binary
 # contents are exported: only named vendor linker symbols and map lines.
@@ -151,4 +182,4 @@ echo FMH_B85_SYMBOLS_END
 echo FMH_B85_MAP_BEGIN
 grep -E "[[:space:]]($names)([[:space:]=,)]|$)|PROVIDE[[:space:]]*\([[:space:]]*($names)([[:space:]=]|$)" PM_Demo.map || true
 echo FMH_B85_MAP_END
-echo 'PASS: unchanged non-radio PM demo built/linked; ELF and map are temporary, no image or device operation.'
+echo "PASS PM profile=$mode: non-radio link diagnostic; ELF and map temporary, no image or device operation."
