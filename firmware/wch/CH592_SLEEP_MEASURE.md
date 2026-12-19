@@ -36,3 +36,20 @@ and instrument uncertainty. The resulting comparison is a non-radio
 board measurement only, not battery life, a radio workload, or a validated
 power optimization for any network. Real measurements and physical wake
 verification are still outstanding.
+
+## CH58x family reference qualification
+
+The same fixture also has a separately selected `ch583-reference` profile
+using the pinned openwch/ch583 SDK (bd508ad7ceed48377619837051412a651952857f).
+Its linker reserves 32 KiB SRAM, and its stock PM example uses
+`RB_PWR_RAM30K | RB_PWR_RAM2K`, not the CH592 retention mask. The compiler
+uses the actual CH583 startup and ISP archive, and the ELF verifier checks
+the matching SDK memory geometry, not an assumed CH582 memory size.
+Both profiles require an explicit selection. The SDK's sleep procedure
+has its own wake logic; an external cutoff remains required.
+
+This is evidence for the CH583 family reference build only. Do not select
+that profile for a CH582 board until its exact part, package, startup,
+retention configuration and linker map are independently verified. No
+claim is made that a CH582 has the same physical capacity, that either
+fixture works on a board, or that either can be distributed as a tracker.

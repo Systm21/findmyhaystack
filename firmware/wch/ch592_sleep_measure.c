@@ -1,6 +1,18 @@
 /* One-shot, non-radio current-measurement fixture. PA5 reference PM wiring.
  * Never a tracker or a deployed device. External supply cutoff required. */
+/* Only the verified SDK family profiles are allowed. */
+#if defined(FMH_SLEEP_CH583_REFERENCE)
+#include "CH58x_common.h"
+#define FMH_SLEEP_RETENTION (RB_PWR_RAM30K | RB_PWR_RAM2K)
+#elif defined(FMH_SLEEP_CH592_REFERENCE)
 #include "CH59x_common.h"
+#define FMH_SLEEP_RETENTION (RB_PWR_RAM24K | RB_PWR_RAM2K | RB_XT_PRE_EN)
+#else
+#error "Select an explicit vendor reference profile"
+#endif
+#if defined(FMH_SLEEP_CH583_REFERENCE) && defined(FMH_SLEEP_CH592_REFERENCE)
+#error "Select exactly one reference profile"
+#endif
 #if !defined(FMH_SLEEP_MEASURE) || (FMH_SLEEP_MEASURE != 0 && FMH_SLEEP_MEASURE != 1)
 #error "Select an explicit bench measurement variant"
 #endif
@@ -45,7 +57,7 @@ int main(void)
 #if FMH_SLEEP_MEASURE
     if (!wake_seen && GPIOA_ReadPortPin(GPIO_Pin_5)) {
         /* Same retention mask as the pinned vendor PM demonstration. */
-        LowPower_Sleep(RB_PWR_RAM24K | RB_PWR_RAM2K | RB_XT_PRE_EN);
+        LowPower_Sleep(FMH_SLEEP_RETENTION);
         SetSysClock(CLK_SOURCE_PLL_60MHz);
         HSECFG_Current(HSE_RCur_100);
     }

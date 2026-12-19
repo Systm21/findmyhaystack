@@ -27,13 +27,13 @@ LAB_SOURCES = tuple(HERE / n for n in ('ch592_lab_main.c',
                                       'wch_battery.c', 'wch_sleep_plan.c')) + (HERE.parent / 'platform/power_lease.c',)
 
 
-def within_region(start, length):
+def within_region(start, length, *, ram_end=RAM_END):
     end = start + length
     return ((0 <= start <= end <= FLASH_END) or
-            (RAM_START <= start <= end <= RAM_END))
+            (RAM_START <= start <= end <= ram_end))
 
 
-def verify_elf(path):
+def verify_elf(path, *, ram_end=RAM_END):
     data = path.read_bytes()
     if (len(data) < 52 or data[:6] != b'\x7fELF\x01\x01' or
             struct.unpack_from('<HHI', data, 16) != (2, 243, 1)):
@@ -48,7 +48,7 @@ def verify_elf(path):
         if typ != 1:  # PT_LOAD
             continue
         if (filesz > memsz or (filesz and offset + filesz > len(data))
-                or not within_region(vaddr, memsz)):
+                or not within_region(vaddr, memsz, ram_end=ram_end)):
             raise ValueError('LOAD segment exceeds pinned SDK address ranges')
         if filesz and not 0 <= paddr < paddr + filesz <= FLASH_END:
             raise ValueError('LOAD segment initializer exceeds pinned FLASH range')

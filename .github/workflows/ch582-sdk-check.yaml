@@ -6,6 +6,12 @@ on:
       - 'firmware/wch/ch582_sdk_probe.c'
       - 'firmware/wch/check_ch582_sdk.py'
       - 'firmware/wch/ch58x_vendor_example.py'
+      - 'firmware/wch/ch592_sleep_measure.c'
+      - 'firmware/wch/check_sleep_measure.py'
+      - 'firmware/wch/check_lab_example.py'
+      - 'firmware/wch/check_vendor_example.py'
+      - 'firmware/wch/check_ble_example.py'
+      - 'firmware/wch/check_sdk.py'
       - '.github/workflows/ch582-sdk-check.yaml'
   workflow_dispatch:
 permissions:
@@ -44,3 +50,10 @@ jobs:
           test -n "$cc" && test -x "$cc"
           python3 firmware/wch/ch58x_vendor_example.py --sdk-root external-ch58x-sdk \
             --cc "$cc" --size "${cc%gcc}size"
+
+      - name: Link CH583 reference non-radio active and sleep measurement variants
+        run: |
+          cc=$(find "$PWD/external-wch-toolchain" -path '*/bin/riscv-wch-elf-gcc' -print -quit)
+          test -n "$cc" && test -x "$cc"
+          python3 firmware/wch/check_sleep_measure.py --profile ch583-reference --sdk-root external-ch58x-sdk \
+            --cc "$cc" --size "${cc%gcc}size" --nm "${cc%gcc}nm"
