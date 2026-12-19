@@ -4,7 +4,13 @@ The shared application checks the fixed settings marker, supported flags and
 reserved bytes, rejects empty/erased credentials and non-contiguous Apple
 key slots, and rejects a conflicting rolling/static Google configuration.
 The nRF patcher rejects incorrect credential lengths before writing bytes:
-this prevents Python slice assignment from resizing the image.
+this prevents wrong-length credential writes. In addition it checks the
+actual Apple write range and refuses nonblank expansion slots, requires a
+complete 64-byte settings block with zero reserved bytes, and rejects
+counters larger than the 32-bit field. This prevents those malformed cases
+from extending the image or overwriting adjacent nonblank bytes. This is
+not general binary format validation; older or nonstandard images without
+zero-initialized expansion slots may be refused.
 
 A malformed configuration initializes the existing Nordic stack only so
 its idle path remains valid; there is no advertising start or timer start.

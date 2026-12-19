@@ -81,6 +81,32 @@ def run_simulator(tmp_path):
                 raise AssertionError(f"Accepted malformed {field}")
 
 
+    # Truncated or overlapping patch regions must never be treated as
+    # writable slots. These are isolated synthetic byte arrays.
+    apple_marker = patch_module["APPLE_MARKER"]
+    config_marker = patch_module["CONFIG_MARKER"]
+    google_marker = patch_module["GOOGLE_MARKER"]
+    bad_images = [
+        (apple_marker + bytes(3), {"apple_keys": [a, b]}),
+        (apple_marker + google_marker + bytes(8), {"apple_keys": [a, b]}),
+        (apple_marker + bytes(28) + config_marker + bytes(2),
+         {"apple_keys": [a], "apple_adv_interval_ms": 1000}),
+        (apple_marker + bytes(28) + config_marker + bytes(47),
+         {"apple_keys": [a], "apple_adv_interval_ms": 1000}),
+        (apple_marker + bytes(28) + config_marker + bytes(47) + b"X",
+         {"apple_keys": [a], "apple_adv_interval_ms": 1000}),
+        (config_marker + bytes(48),
+         {"google_eik": bytes([4]) * 32, "google_pair_date": 0, "now": 2**32}),
+    ]
+    for image, options in bad_images:
+        try:
+            patch(image, **options)
+        except patch_error:
+            pass
+        else:
+            raise AssertionError("Accepted invalid patch region or counter")
+
+
 def test_firmware_app(tmp_path):
     if shutil.which("gcc") is None:
         import pytest

@@ -108,6 +108,11 @@ def _find_unique(data, marker, what):
     return first
 
 
+def _require_slot(data, offset, size, label):
+    if offset < 0 or size < 0 or offset + size > len(data):
+        raise PatchError(f'{label} slot extends beyond the end of the firmware')
+
+
 def _checked_nrf_credential(value, length, label):
     if not isinstance(value, (bytes, bytearray, memoryview)):
         raise PatchError(f'{label} must contain exactly {length} bytes')
@@ -149,6 +154,11 @@ def patch_nrf_firmware(firmware, apple_keys=(), apple_interval_minutes=0, google
             raise PatchError(f'The nRF firmware supports at most {MAX_APPLE_KEYS_NRF} Apple keys')
         offset = _find_unique(firmware, APPLE_MARKER, 'Apple key')
         blob = b''.join(apple_keys)
+        _require_slot(firmware, offset, len(blob), 'Apple key')
+        # The marker is followed by zero-initialized unused slots in the
+        # supported firmware. Never overwrite unrelated, nonblank bytes.
+        if any(firmware[offset + len(APPLE_MARKER):offset + len(blob)]):
+            raise PatchError('Apple key slots overlap nonblank firmware data')
         firmware[offset:offset + len(blob)] = blob
         log.append(f'Apple Find My: {len(apple_keys)} key(s) written at offset {offset}')
     if google_eid is not None:
@@ -175,6 +185,9 @@ def patch_nrf_firmware(firmware, apple_keys=(), apple_interval_minutes=0, google
             config_offset = _find_unique(firmware, CONFIG_MARKER, 'Settings')
         except PatchError:
             raise PatchError('This firmware has no settings block – rolling keys need findmyhaystack firmware v0.2 or newer')
+        _require_slot(firmware, config_offset, 64, 'Settings')
+        if any(firmware[config_offset + 62:config_offset + 64]):
+            raise PatchError('Settings reserved bytes must be zero')
         flags = 0
         counter = 0
         eik = bytes(GOOGLE_EIK_LEN)
@@ -185,6 +198,8 @@ def patch_nrf_firmware(firmware, apple_keys=(), apple_interval_minutes=0, google
             counter = now - int(google_pair_date)
             if counter < 0:
                 raise PatchError('The pairing date lies in the future – check the clock of this computer')
+            if counter > 0xFFFFFFFF:
+                raise PatchError('The pairing time counter exceeds the supported range')
             flags |= CONFIG_FLAG_GOOGLE_ROLLING
             eik = google_eik
             log.append(f'Google Find Hub: rolling EIDs, clock set to {counter} s after pairing')
