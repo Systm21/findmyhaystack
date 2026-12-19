@@ -81,3 +81,84 @@ def write_bundle(destination, forbidden_roots, inputs, metadata):
         target.rmdir()
         raise
     return target
+
+
+def _unique_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate manifest key: {key}")
+        result[key] = value
+    return result
+
+
+def _invalid_constant(value):
+    raise ValueError(f"Invalid manifest number: {value}")
+
+
+def verify_bundle(directory, expected_profile):
+    """Check a local bundle against its own manifest, not against hardware.
+
+    This detects accidental damage and selection mistakes, not malicious
+    changes to both the manifest and files. No binary is executed or loaded.
+    """
+    if expected_profile not in ("ch592-reference", "ch583-reference"):
+        raise ValueError("An exact supported reference profile is required")
+    directory = Path(directory)
+    if directory.is_symlink() or not directory.is_dir():
+        raise ValueError("Bundle must be a real directory")
+    entries = {path.name: path for path in directory.iterdir()}
+    if set(entries) != set(FILES) | {"manifest.json"}:
+        raise ValueError("Bundle has missing or unexpected entries")
+    if any(path.is_symlink() or not path.is_file() for path in entries.values()):
+        raise ValueError("Bundle entries must be regular files, not links")
+    with entries["manifest.json"].open("r", encoding="utf-8") as stream:
+        manifest = json.load(stream, object_pairs_hook=_unique_pairs,
+                             parse_constant=_invalid_constant)
+    if not isinstance(manifest, dict) or set(manifest) != {
+        "format", "purpose", "target_execution_verified", "metadata", "files",
+    }:
+        raise ValueError("Unexpected manifest structure")
+    if (manifest["format"] != "fmh-neutral-measurement-v1" or
+            manifest["purpose"] != "local non-radio laboratory measurement only" or
+            manifest["target_execution_verified"] is not False):
+        raise ValueError("Unexpected measurement manifest type or verification claim")
+    metadata = manifest["metadata"]
+    if not isinstance(metadata, dict) or metadata.get("profile") != expected_profile:
+        raise ValueError("Bundle profile does not match expected reference profile")
+    records = manifest["files"]
+    if not isinstance(records, dict) or set(records) != set(FILES):
+        raise ValueError("Unexpected manifest file records")
+    for name in FILES:
+        record = records[name]
+        path = entries[name]
+        if (not isinstance(record, dict) or set(record) != {"bytes", "sha256"} or
+                type(record["bytes"]) is not int or record["bytes"] <= 0 or
+                not isinstance(record["sha256"], str)):
+            raise ValueError(f"Invalid file record: {name}")
+        if path.stat().st_size != record["bytes"] or sha256(path) != record["sha256"]:
+            raise ValueError(f"Bundle integrity mismatch: {name}")
+    return manifest
+
+
+def main(argv=None):
+    import argparse
+    import sys
+
+    parser = argparse.ArgumentParser(description="Check local non-radio bench bundle integrity")
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--expected-profile", required=True,
+                        choices=("ch592-reference", "ch583-reference"))
+    args = parser.parse_args(argv)
+    try:
+        verify_bundle(args.directory, args.expected_profile)
+    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
+        print(f"Invalid measurement bundle: {exc}", file=sys.stderr)
+        return 2
+    print("PASS: file digests and declared reference profile match; "
+          "not a signature, hardware check or execution test")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

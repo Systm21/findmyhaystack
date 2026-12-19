@@ -1,3 +1,5 @@
+import io
+from contextlib import redirect_stdout, redirect_stderr
 import json
 from pathlib import Path
 import sys
@@ -5,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from measurement_bundle import FILES, sha256, validate_destination, write_bundle
+from measurement_bundle import FILES, sha256, validate_destination, write_bundle, verify_bundle, main
 
 
 class BundleTest(unittest.TestCase):
@@ -65,6 +67,61 @@ class BundleTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             write_bundle(self.out, (), self.samples, {"invalid": float("nan")})
         self.assertFalse(self.out.exists())
+
+
+    def make_bundle(self):
+        return write_bundle(self.out, (), self.samples, {"profile": "ch592-reference"})
+
+    def test_verify_correct_profile(self):
+        self.make_bundle()
+        result = verify_bundle(self.out, "ch592-reference")
+        self.assertFalse(result["target_execution_verified"])
+        with self.assertRaisesRegex(ValueError, "profile"):
+            verify_bundle(self.out, "ch583-reference")
+
+    def test_verify_detects_same_size_corruption(self):
+        self.make_bundle()
+        path = self.out / "sleep.elf"
+        path.write_bytes(b"X" * path.stat().st_size)
+        with self.assertRaisesRegex(ValueError, "integrity mismatch"):
+            verify_bundle(self.out, "ch592-reference")
+
+    def test_verify_rejects_missing_extra_and_linked_entries(self):
+        self.make_bundle()
+        path = self.out / "active.map"
+        path.unlink()
+        with self.assertRaisesRegex(ValueError, "missing"):
+            verify_bundle(self.out, "ch592-reference")
+        path.symlink_to(self.samples["active.map"])
+        with self.assertRaisesRegex(ValueError, "regular files"):
+            verify_bundle(self.out, "ch592-reference")
+        path.unlink()
+        path.write_bytes(self.samples["active.map"].read_bytes())
+        (self.out / "other.bin").write_bytes(b"extra")
+        with self.assertRaisesRegex(ValueError, "unexpected entries"):
+            verify_bundle(self.out, "ch592-reference")
+
+    def test_verify_rejects_false_claim_and_duplicate_keys(self):
+        self.make_bundle()
+        path = self.out / "manifest.json"
+        original = path.read_text()
+        manifest = json.loads(original)
+        manifest["target_execution_verified"] = True
+        path.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, "verification claim"):
+            verify_bundle(self.out, "ch592-reference")
+        path.write_text(original.replace('"format":', '"format":"duplicate", "format":', 1))
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            verify_bundle(self.out, "ch592-reference")
+
+    def test_verify_cli(self):
+        self.make_bundle()
+        stdout = io.StringIO()
+        with redirect_stdout(stdout):
+            self.assertEqual(main([str(self.out), "--expected-profile", "ch592-reference"]), 0)
+        self.assertIn("not a signature", stdout.getvalue())
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(main([str(self.out), "--expected-profile", "ch583-reference"]), 2)
 
 
 if __name__ == "__main__":

@@ -88,3 +88,19 @@ inspection with the matching vendor tools. Do not select or load a binary
 on a chip solely from its filename. Follow the verified board's vendor
 debug procedures separately; no flash programming commands are run here.
 No local-output mode is allowed in CI and no artifact is uploaded.
+
+### Recheck a retained local bundle
+
+Before inspecting a copy, select the independently established reference
+profile explicitly and verify every file against the original manifest:
+
+```sh
+python3 firmware/wch/measurement_bundle.py /path/to/lab-bundle --expected-profile ch592-reference
+```
+
+The check rejects missing or extra entries, symlinks, malformed manifests,
+mismatched profiles and file length or SHA-256 differences. A successful
+check only means consistency with the included manifest. It is not a
+signature, validation of SDK identity, hardware compatibility, authorization
+to program a device, or evidence that the fixture ran. Retain the original
+manifest separately if an independent reference is needed.
