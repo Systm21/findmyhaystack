@@ -13,6 +13,7 @@ class LocationModel extends ChangeNotifier {
   StreamSubscription<LocationData>? locationStream;
   bool initialLocationSet = false;
   Location location = Location();
+  AppLifecycleListener? _lifecycle;
 
   var logger = Logger(
     printer: PrettyPrinter(methodCount: 0),
@@ -52,20 +53,29 @@ class LocationModel extends ChangeNotifier {
     var permissionGranted = await requestLocationAccess();
     if (permissionGranted) {
       // Handle future location updates
-      locationStream ??= location.onLocationChanged.listen(_updateLocation);
+      _lifecycle ??= AppLifecycleListener(onHide: _stopListening, onShow: _listen);
+      _listen();
 
       var locationData = await location.getLocation();
       // Fetch the current location
       _updateLocation(locationData);
     } else {
       initialLocationSet = true;
-      if (locationStream != null) {
-        locationStream?.cancel();
-        locationStream = null;
-      }
-      _removeCurrentLocation();
-      notifyListeners();
+      cancelLocationUpdates();
     }
+  }
+
+  /// Only while the app is visible: the watch for tags keeps it running in the
+  /// background, and GPS would go on there.
+  void _listen() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) return;
+    locationStream ??= location.onLocationChanged.listen(_updateLocation);
+  }
+
+  void _stopListening() {
+    locationStream?.cancel();
+    locationStream = null;
   }
 
   /// Updates the current location if new location data is available.
@@ -90,10 +100,9 @@ class LocationModel extends ChangeNotifier {
 
   /// Cancels the listening for location updates.
   void cancelLocationUpdates() {
-    if (locationStream != null) {
-      locationStream?.cancel();
-      locationStream = null;
-    }
+    _lifecycle?.dispose();
+    _lifecycle = null;
+    _stopListening();
     _removeCurrentLocation();
     notifyListeners();
   }

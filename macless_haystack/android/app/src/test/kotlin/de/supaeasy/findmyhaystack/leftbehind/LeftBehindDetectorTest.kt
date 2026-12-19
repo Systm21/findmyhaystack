@@ -3,6 +3,7 @@ package de.supaeasy.findmyhaystack.leftbehind
 import de.supaeasy.findmyhaystack.leftbehind.LeftBehindDetector.Alert
 import de.supaeasy.findmyhaystack.leftbehind.LeftBehindDetector.Mode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,7 +28,12 @@ class LeftBehindDetectorTest {
             meters += speed
             // Like Android with a minimum distance: a resting phone reports nothing
             if (second % positionEvery == 0 && speed != 0.0) detector.onPosition(position(accuracy))
-            if (near && second % seenEvery == 0) detector.onSeen(tag, now)
+            if (near && second % seenEvery == 0) {
+                val asked = detector.needsPosition
+                detector.onSeen(tag, now)
+                // Only now the service asks Android, which first tells where the phone is
+                if (!asked) detector.onPosition(position(accuracy))
+            }
             if (second % 5 == 0) {
                 val outcome = detector.update(now)
                 outcome.alerts.forEach { alerts.add(now to it) }
@@ -131,9 +137,31 @@ class LeftBehindDetectorTest {
         assertTrue(alerts.isEmpty())
     }
 
+    @Test fun `the position is only needed while a tag is around`() {
+        play(10.0, speed = 1.4, near = false)
+        assertFalse(detector.needsPosition)
+        play(10.0, speed = 1.4, near = true)
+        assertTrue(detector.needsPosition)
+        play(40.0, speed = 1.4, near = false)
+        assertFalse(detector.needsPosition)
+    }
+
+    @Test fun `a position from long ago does not make a parked bike a companion`() {
+        startAt(5_000.0)
+        play(1.0, near = true)
+        play(31.0, near = false)
+        meters += 3_000
+        play(1.0, speed = 1.4, near = true)
+        play(20.0, speed = 1.4, near = false)
+        assertTrue(alerts.isEmpty())
+    }
+
     @Test fun `without any position there is no alarm`() {
-        play(20.0, near = true)
-        play(20.0, near = false)
+        for (minute in 1..40) {
+            now += 60_000
+            if (minute <= 20) detector.onSeen("zoey", now)
+            alerts.addAll(detector.update(now).alerts.map { now to it })
+        }
         assertTrue(alerts.isEmpty())
     }
 
